@@ -1,0 +1,212 @@
+import logging
+from datetime import datetime
+from pathlib import Path
+from queue import Empty, SimpleQueue
+from threading import Event, Lock, Thread
+from time import monotonic
+from uuid import uuid4
+
+import cv2
+import numpy as np
+
+from app.alerts.telegram_notifier import TelegramNotifier
+from app.config import LABELS, MODEL_FILE
+from app.monitoring.attention_tracker import AttentionTracker
+from app.monitoring.detector import DriverDetector
+from app.monitoring.event_processor import EventProcessor
+from app.monitoring.evidence_recorder import EvidenceRecorder
+from app.monitoring.face_analysis import FaceAnalysis
+
+LOGGER = logging.getLogger(__name__)
+IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
+
+
+class SourceWorker(Thread):
+    def __init__(self, settings, store):
+        super().__init__(name="driver-monitoring", daemon=True)
+        self.settings = settings
+        self.store = store
+        self.commands = SimpleQueue()
+        self.stopping = Event()
+        self.lock = Lock()
+
+        self.frame = None
+        self.status = "Đang nạp mô hình…"
+        self.clear_preview = False
+        self.sound_pending = False
+
+    def choose_source(self, source):
+        with self.lock:
+            self.sound_pending = False
+        self.commands.put(source)
+
+    def request_stop(self):
+        self.stopping.set()
+
+    def publish(self, frame, status, clear=False):
+        with self.lock:
+            if frame is not None or clear:
+                self.frame = frame
+            self.status = status
+            self.clear_preview = clear
+
+    def read_preview(self):
+        with self.lock:
+            frame, clear = self.frame, self.clear_preview
+            self.frame = None
+            self.clear_preview = False
+            return frame, self.status, clear
+
+    def take_sound_alert(self):
+        with self.lock:
+            pending = self.sound_pending
+            self.sound_pending = False
+            return pending
+
+    def run(self):
+        try:
+            detector = DriverDetector(MODEL_FILE, self.settings)
+            notifier = TelegramNotifier(
+                self.store, self.settings["telegram_for_videos"],
+            )
+        except Exception as error:
+            LOGGER.exception("Không khởi tạo được ứng dụng")
+            self.publish(None, f"Không khởi tạo được ứng dụng: {error}", clear=True)
+            return
+
+        source = self.settings["camera"]
+        try:
+            while not self.stopping.is_set():
+                if source is not None:
+                    try:
+                        self.process_source(source, detector, notifier)
+                    except Exception as error:
+                        LOGGER.exception("Không xử lý được nguồn hình ảnh")
+                        self.publish(None, f"Lỗi nguồn hình ảnh: {error}", clear=True)
+                    source = None
+
+                try:
+                    source = self.commands.get(timeout=0.15)
+                    while True:
+                        source = self.commands.get_nowait()
+                except Empty:
+                    pass
+        finally:
+            notifier.close()
+
+    def process_source(self, source, detector, notifier):
+        live = isinstance(source, int)
+        if not live and Path(source).suffix.lower() in IMAGE_SUFFIXES:
+            data = np.fromfile(source, dtype=np.uint8)
+            frame = cv2.imdecode(data, cv2.IMREAD_COLOR) if data.size else None
+            if frame is None:
+                raise ValueError("Không đọc được ảnh đã chọn.")
+            _, preview = detector.predict(frame)
+            self.publish(preview, "Ảnh đã phân tích")
+            return
+
+        capture = cv2.VideoCapture(source)
+        face = None
+        recorder = EvidenceRecorder(
+            self.store, self.settings["clip_before"], self.settings["clip_after"],
+        )
+        tracker = AttentionTracker(self.settings)
+        processor = EventProcessor(
+            self.settings["confirm_seconds"], self.settings["release_seconds"],
+        )
+
+        try:
+            if not capture.isOpened():
+                message = "Không mở được camera." if live else "Không mở được video."
+                raise ValueError(message)
+
+            face_error = ""
+            try:
+                face = FaceAnalysis(self.settings)
+            except Exception:
+                LOGGER.exception("Không khởi tạo được Face Mesh")
+                face_error = " · Chưa bật được phân tích khuôn mặt"
+
+            fps = capture.get(cv2.CAP_PROP_FPS)
+            fps = fps if 1 <= fps <= 240 else 25
+            start = monotonic()
+            index = 0
+            last_position = -1.0
+            source_name = "Camera" if live else "Video"
+
+            while not self.stopping.is_set() and self.commands.empty():
+                ok, frame = capture.read()
+                if not ok:
+                    status = "Camera đã ngắt" if live else "Đã phân tích xong video"
+                    self.publish(None, status)
+                    break
+
+                if live:
+                    position = monotonic() - start
+                else:
+                    position = capture.get(cv2.CAP_PROP_POS_MSEC) / 1000
+                    if not np.isfinite(position) or position <= last_position:
+                        position = max(index / fps, last_position + 1 / fps)
+                last_position = position
+                index += 1
+
+                height, width = frame.shape[:2]
+                center = frame[height // 4:3 * height // 4, width // 4:3 * width // 4]
+                gray = cv2.cvtColor(center, cv2.COLOR_BGR2GRAY)
+                dark = float(np.median(gray)) < self.settings["minimum_center_brightness"]
+                status = "● Trực tiếp" if live else f"Video · {position:.1f} giây"
+
+                if dark:
+                    tracker.update(None, None, position)
+                    processor.reset()
+                    preview, signals = frame, {}
+                    status += " · Thiếu sáng, tạm ngưng xác nhận"
+                else:
+                    predictions, preview = detector.predict(frame, monitor=True)
+                    if face is not None and preview is frame:
+                        preview = frame.copy()
+                    observation = face.analyze(frame, preview) if face else None
+                    if observation is not None:
+                        status += f" | EAR {observation.ear:.2f} | MAR {observation.mar:.2f}"
+                    signals = tracker.update(
+                        observation, predictions.get("Distracted"), position,
+                    )
+                    for kind in ("PhoneUse", "Smoking", "Drinking", "Eating"):
+                        if kind in predictions:
+                            signals[kind] = predictions[kind]
+
+                recorder.sample(preview, position)
+                for event in processor.update(signals, position):
+                    event_id = uuid4().hex
+                    row = {
+                        "id": event_id,
+                        "occurred_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+                        "kind": event.kind,
+                        "source": source_name,
+                        "position": None if live else position,
+                        "duration": event.duration,
+                        "confidence": event.confidence,
+                        "photo": recorder.save_photo(event_id, preview),
+                        "clip": None,
+                        "telegram": notifier.initial_status(source_name),
+                    }
+                    self.store.add(row)
+
+                    if live and not self.stopping.is_set():
+                        with self.lock:
+                            if self.commands.empty():
+                                self.sound_pending = True
+
+                    recorder.begin_clip(event_id, position)
+                    notifier.submit(row)
+                    status += f" · {LABELS.get(event.kind, event.kind)}"
+
+                self.publish(preview, status + face_error)
+                if not live:
+                    delay = max(0, min(0.1, start + index / fps - monotonic()))
+                    self.stopping.wait(delay)
+        finally:
+            capture.release()
+            if face is not None:
+                face.close()
+            recorder.flush()

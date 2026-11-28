@@ -1,0 +1,13 @@
+train: ../train/images
+val: ../valid/images
+test: ../test/images
+
+nc: 8
+names: ['Distracted', 'Drinking', 'Drowsy', 'Eating', 'PhoneUse', 'SafeDriving', 'Seatbelt', 'Smoking']
+
+roboflow:
+  workspace: dataset-b2ns9
+  project: driver-monitoring-system-v0mei-mpvgx
+  version: 1
+  license: CC BY 4.0
+  url: https://universe.roboflow.com/dataset-b2ns9/driver-monitoring-system-v0mei-mpvgx/dataset/1

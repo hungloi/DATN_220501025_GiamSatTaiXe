@@ -1,0 +1,39 @@
+{
+  "camera": 0,
+  "device": "0",
+  "image_size": 640,
+  "confidence": 0.25,
+  "iou": 0.45,
+  "minimum_center_brightness": 32,
+  "face_confidence": 0.5,
+  "ear": 0.19,
+  "mar": 0.55,
+  "yaw": 30,
+  "pitch": 25,
+  "attention_yaw": 20,
+  "attention_pitch": 16,
+  "head_turn_window": 10,
+  "head_turn_count": 3,
+  "release_seconds": 1.2,
+  "clip_before": 5,
+  "clip_after": 5,
+  "telegram_for_videos": false,
+  "event_confidence": {
+    "PhoneUse": 0.5,
+    "Smoking": 0.45,
+    "Drinking": 0.45,
+    "Eating": 0.45,
+    "Distracted": 0.6
+  },
+  "confirm_seconds": {
+    "PhoneUse": 1.5,
+    "Smoking": 1.5,
+    "Drinking": 1.5,
+    "Eating": 1.5,
+    "EyesClosed": 2.0,
+    "Yawning": 2.0,
+    "HeadTurn": 3.0,
+    "RepeatedHeadTurns": 0.0,
+    "Distracted": 2.5
+  }
+}
