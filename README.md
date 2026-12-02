@@ -16,22 +16,40 @@ py -3.11 -m venv .venv
 
 Nếu dùng Python 3.12, thay `-3.11` bằng `-3.12`.
 
-### Chạy YOLO bằng GPU NVIDIA
+## Chạy ứng dụng bằng GPU NVIDIA
 
-Chạy `nvidia-smi` trong CMD để kiểm tra driver có nhận GPU. Sau khi cài các thư viện ở trên, cài PyTorch và torchvision bản CUDA 11.8. Cấu hình này đã được kiểm tra trên GeForce GTX 1650. [Hướng dẫn cài đặt của PyTorch](https://pytorch.org/get-started/previous-versions/#v271).
+### 1. Kiểm tra driver và cài PyTorch CUDA
+
+Mở CMD trong thư mục dự án. Chạy `nvidia-smi` để kiểm tra driver có liệt kê GPU NVIDIA, rồi cài PyTorch và torchvision bản CUDA 11.8 vào môi trường `.venv` đã tạo ở trên. Cấu hình này đã được kiểm tra trên GeForce GTX 1650. [Hướng dẫn cài đặt của PyTorch](https://pytorch.org/get-started/previous-versions/#v271)
 
 ```cmd
+nvidia-smi
 .venv\Scripts\python.exe -m pip install torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu118
+```
+
+### 2. Kiểm tra CUDA và chọn GPU
+
+```cmd
 .venv\Scripts\python.exe -c "import torch; print(torch.__version__); print(torch.cuda.is_available()); print(torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'CUDA unavailable')"
 ```
 
-Nếu lệnh kiểm tra in `True` và tên GPU, đặt `"device": "0"` trong `config/monitoring.json`. Ứng dụng tự dùng GPU số 0 cho YOLO khi khởi động. Nếu máy không có GPU NVIDIA hoặc lệnh trả về `False`, đặt `"device": "cpu"` để chạy bằng CPU.
+Nếu lệnh in `True` và tên GPU, đặt `"device": "0"` trong `config/monitoring.json`. YOLO tự dùng GPU số 0 khi ứng dụng xử lý khung hình. MediaPipe Face Mesh vẫn chạy trên CPU và có thể in dòng `XNNPACK delegate for CPU`.
 
-## Chạy ứng dụng
+### 3. Mở ứng dụng và theo dõi GPU
 
-    .venv\Scripts\python.exe -m app
+```cmd
+.venv\Scripts\python.exe -m app
+```
 
-Webcam tự mở khi khởi động. Dùng nút Tải video / ảnh để chọn tệp. Ảnh tĩnh chỉ hiển thị kết quả nhận diện. Webcam và video có thể tạo sự kiện khi đạt ngưỡng xác nhận.
+Giữ ứng dụng mở và cho camera hoặc video chạy. Trong **cửa sổ CMD thứ hai**, chạy `nvidia-smi -l 1` để theo dõi. Khi YOLO đã xử lý khung hình, bảng tiến trình có thể hiển thị `python.exe` với loại `C` (compute). Nhấn `Ctrl+C` trong cửa sổ theo dõi để dừng lệnh.
+
+## Chạy bằng CPU
+
+Nếu máy không có GPU NVIDIA hoặc kiểm tra CUDA trả về `False`, đặt `"device": "cpu"` trong `config/monitoring.json` và chạy cùng lệnh `.venv\Scripts\python.exe -m app`.
+
+## Sử dụng ứng dụng
+
+Webcam tự mở khi khởi động. Dùng nút **Mở video hoặc ảnh** để chọn tệp. Ảnh tĩnh chỉ hiển thị kết quả nhận diện. Webcam và video có thể tạo sự kiện khi đạt ngưỡng xác nhận.
 
 Trong màn Thống kê, nhấp đúp vào một sự kiện để xem ảnh hoặc clip. Báo cáo Excel lấy dữ liệu theo bộ lọc đang chọn và gồm ba sheet: Báo cáo, Biểu đồ và Chi tiết sự kiện. Nếu xuất ZIP kèm minh chứng, giải nén cả gói trước khi mở liên kết trong Excel.
 
@@ -39,7 +57,7 @@ Lịch sử nằm trong runtime/events.sqlite. Ảnh và clip nằm trong runtim
 
 ## Cấu hình
 
-config/monitoring.json chứa lựa chọn camera, thiết bị xử lý và ngưỡng xác nhận. Đặt device là "cpu" để chạy YOLO trên CPU hoặc "0" khi PyTorch đã nhận GPU NVIDIA.
+`config/monitoring.json` chứa lựa chọn camera, thiết bị xử lý và ngưỡng xác nhận.
 
 assets/alert.mp3 là tệp âm báo cho sự kiện mới từ webcam. Có thể bật hoặc tắt âm báo trên màn Giám sát.
 
