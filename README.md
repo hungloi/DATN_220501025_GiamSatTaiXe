@@ -7,11 +7,25 @@ Trịnh Hưng Lợi · MSSV 220501025
 
 ## Cài đặt
 
-Dùng Python 3.11 hoặc 3.12 bản 64 bit trên Windows. Đặt trọng số tại models/yolo11n/best.pt. Mở CMD trong thư mục dự án và chạy:
+Dùng Python 3.11 hoặc 3.12 bản 64 bit trên Windows. Đặt trọng số tại `models/yolo11n/best.pt`. Mở CMD trong thư mục dự án và chạy từng dòng.
 
-    py -3.11 -m venv .venv && .venv\Scripts\python.exe -m pip install -r requirements.txt
+```cmd
+py -3.11 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
 
-Nếu dùng Python 3.12, thay -3.11 bằng -3.12.
+Nếu dùng Python 3.12, thay `-3.11` bằng `-3.12`.
+
+### Chạy YOLO bằng GPU NVIDIA
+
+Chạy `nvidia-smi` trong CMD để kiểm tra driver có nhận GPU. Sau khi cài các thư viện ở trên, cài PyTorch và torchvision bản CUDA 11.8. Cấu hình này đã được kiểm tra trên GeForce GTX 1650. [Hướng dẫn cài đặt của PyTorch](https://pytorch.org/get-started/previous-versions/#v271).
+
+```cmd
+.venv\Scripts\python.exe -m pip install torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu118
+.venv\Scripts\python.exe -c "import torch; print(torch.__version__); print(torch.cuda.is_available()); print(torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'CUDA unavailable')"
+```
+
+Nếu lệnh kiểm tra in `True` và tên GPU, đặt `"device": "0"` trong `config/monitoring.json`. Ứng dụng tự dùng GPU số 0 cho YOLO khi khởi động. Nếu máy không có GPU NVIDIA hoặc lệnh trả về `False`, đặt `"device": "cpu"` để chạy bằng CPU.
 
 ## Chạy ứng dụng
 

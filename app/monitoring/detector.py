@@ -18,7 +18,7 @@ class DriverDetector:
         except OSError:
             self.font = ImageFont.load_default(size=16)
 
-    def predict(self, frame, monitor=False):
+    def predict(self, frame, monitor=False, face_overlay=False):
         size = self.settings["image_size"]
         height, width = frame.shape[:2]
         scale = min(size / width, size / height)
@@ -59,8 +59,7 @@ class DriverDetector:
         if not selected:
             return {}, frame
 
-        image = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
-        draw = ImageDraw.Draw(image)
+        image = None
         signals = {}
         for item in selected:
             threshold = self.settings["event_confidence"].get(
@@ -69,14 +68,25 @@ class DriverDetector:
             if item.confidence >= threshold:
                 signals[item.kind] = max(item.confidence, signals.get(item.kind, 0.0))
 
+            if face_overlay and item.kind in (
+                "Drowsy", "Distracted", "PhoneUse", "Smoking", "Drinking", "Eating", "Seatbelt",
+            ):
+                continue
+            if image is None:
+                image = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+                draw = ImageDraw.Draw(image)
             x1, y1, x2, y2 = map(round, item.bounds)
-            color = "#9ac5eb" if item.kind == "Seatbelt" else "#ffc15b"
+            color = {"Seatbelt": "#7fdbab", "Distracted": "#81d9ef", "PhoneUse": "#f69191"}.get(
+                item.kind, "#f2be80",
+            )
             draw.rectangle((x1, y1, x2, y2), outline=color, width=2)
-            text = f"{LABELS.get(item.kind, item.kind)} {item.confidence:.0%}"
+            text = "Đã thắt dây" if item.kind == "Seatbelt" else LABELS.get(item.kind, item.kind)
+            if item.kind == "Distracted":
+                text += f" {item.confidence:.0%}"
             label_width = min(width, round(draw.textlength(text, font=self.font)) + 10)
             x = max(0, min(x1, width - label_width))
             y = max(0, y1 - 22)
             draw.rectangle((x, y, x + label_width, y + 22), fill=color)
             draw.text((x + 5, y + 2), text, font=self.font, fill="#18212a")
 
-        return signals, cv2.cvtColor(np.asarray(image), cv2.COLOR_RGB2BGR)
+        return signals, frame if image is None else cv2.cvtColor(np.asarray(image), cv2.COLOR_RGB2BGR)

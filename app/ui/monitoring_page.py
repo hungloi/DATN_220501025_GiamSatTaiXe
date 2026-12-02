@@ -2,7 +2,7 @@ import logging
 
 import cv2
 from PySide6.QtCore import QSize, Qt, QUrl, Signal
-from PySide6.QtGui import QIcon, QImage, QPixmap
+from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -19,13 +19,14 @@ from PySide6.QtWidgets import (
 )
 
 from app.config import LABELS, ROOT
+from app.monitoring.face_analysis import FaceAnalysis
 from app.ui.event_detail_dialog import EventDetailDialog
 
 LOGGER = logging.getLogger(__name__)
 
 MONITORING_STYLE = """
 QWidget#monitoringPage {
-    background: #10161d;
+    background: #111720;
 }
 
 QLabel#monitorTitle {
@@ -34,14 +35,16 @@ QLabel#monitorTitle {
     font-weight: 600;
 }
 
-QFrame#cameraPanel, QFrame#eventPanel {
-    background: #18212b;
-    border: 1px solid #293746;
+QFrame#cameraPanel {
+    background: #0a0f16;
+    border: 1px solid #253342;
     border-radius: 12px;
 }
 
-QFrame#cameraPanel QLabel, QFrame#eventPanel QLabel {
-    background: transparent;
+QFrame#eventPanel {
+    background: #1c2734;
+    border: 1px solid #304052;
+    border-radius: 12px;
 }
 
 QFrame#cameraPanel QLabel#cameraPreview {
@@ -51,8 +54,19 @@ QFrame#cameraPanel QLabel#cameraPreview {
 }
 
 QLabel#cameraStatus {
-    color: #8edbc4;
+    color: #a6d8d1;
+    font-size: 12px;
     font-weight: 600;
+}
+
+QPushButton#primary {
+    background: #b2e9dd;
+    border-color: #b2e9dd;
+    color: #122c2b;
+}
+
+QPushButton#primary:hover {
+    background: #d0f5eb;
 }
 
 QLabel#eventHeading {
@@ -73,17 +87,36 @@ QListWidget#recentEvents {
 }
 
 QListWidget#recentEvents::item {
-    padding: 9px 8px;
-    border-bottom: 1px solid #293746;
+    border-radius: 8px;
 }
 
 QListWidget#recentEvents::item:hover {
-    background: #243241;
+    background: #29394a;
 }
 
 QListWidget#recentEvents::item:selected {
     background: #30465d;
     color: #ffffff;
+}
+
+QWidget#eventRow {
+    background: transparent;
+}
+
+QLabel#eventName {
+    color: #eef3f8;
+    font-weight: 600;
+}
+
+QLabel#eventMeta {
+    color: #b4c4d3;
+    font-size: 11px;
+}
+
+QLabel#eventThumbnail {
+    background: #111923;
+    border: 1px solid #33485d;
+    border-radius: 5px;
 }
 """
 
@@ -108,12 +141,12 @@ class MonitoringPage(QWidget):
         self.alert_player.setAudioOutput(self.alert_audio)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(18, 14, 18, 18)
-        layout.setSpacing(14)
+        layout.setContentsMargins(22, 16, 22, 20)
+        layout.setSpacing(16)
         layout.addLayout(self.build_header())
 
         body = QHBoxLayout()
-        body.setSpacing(14)
+        body.setSpacing(16)
         body.addWidget(self.build_camera_panel(), 1)
         body.addWidget(self.build_event_panel())
         layout.addLayout(body, 1)
@@ -137,7 +170,7 @@ class MonitoringPage(QWidget):
         dashboard.clicked.connect(self.dashboard_requested.emit)
         header.addWidget(dashboard)
 
-        upload = QPushButton("Tải video / ảnh")
+        upload = QPushButton("Mở video hoặc ảnh")
         upload.setObjectName("primary")
         upload.clicked.connect(self.choose_file)
         header.addWidget(upload)
@@ -149,8 +182,8 @@ class MonitoringPage(QWidget):
         panel.setObjectName("cameraPanel")
 
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(12, 10, 12, 12)
-        layout.setSpacing(10)
+        layout.setContentsMargins(9, 6, 9, 9)
+        layout.setSpacing(6)
 
         status_line = QHBoxLayout()
         self.status = QLabel("Đang nạp mô hình…")
@@ -178,16 +211,15 @@ class MonitoringPage(QWidget):
     def build_event_panel(self):
         panel = QFrame()
         panel.setObjectName("eventPanel")
-        panel.setMinimumWidth(250)
-        panel.setMaximumWidth(320)
+        panel.setFixedWidth(292)
         panel.setSizePolicy(
             QSizePolicy.Policy.Preferred,
             QSizePolicy.Policy.Expanding,
         )
 
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
+        layout.setContentsMargins(14, 14, 14, 10)
+        layout.setSpacing(10)
 
         heading = QLabel("Sự kiện gần đây")
         heading.setObjectName("eventHeading")
@@ -200,7 +232,7 @@ class MonitoringPage(QWidget):
 
         self.recent = QListWidget()
         self.recent.setObjectName("recentEvents")
-        self.recent.setIconSize(QSize(72, 48))
+        self.recent.setSpacing(3)
         self.recent.setToolTip("Nhấp đúp vào sự kiện để xem minh chứng")
         self.recent.itemActivated.connect(self.open_event)
         layout.addWidget(self.recent, 1)
@@ -304,14 +336,52 @@ class MonitoringPage(QWidget):
         for row in rows:
             name = LABELS.get(row["kind"], row["kind"])
             time = row["occurred_at"][11:19]
-            item = QListWidgetItem(f'{name}\n{time} · {row["source"]}')
-            item.setSizeHint(QSize(0, 68))
+            details = f'{time}  ·  {row["source"]}'
+            item = QListWidgetItem()
+            item.setData(Qt.ItemDataRole.AccessibleTextRole, f"{name}, {details}")
+            item.setSizeHint(QSize(0, 66))
 
+            widget = QWidget()
+            widget.setObjectName("eventRow")
+            widget.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            content = QHBoxLayout(widget)
+            content.setContentsMargins(5, 4, 5, 4)
+            content.setSpacing(8)
+
+            _, (blue, green, red) = FaceAnalysis.STATUS_STYLES.get(
+                row["kind"], FaceAnalysis.STATUS_STYLES["Unknown"],
+            )
+            accent = QFrame()
+            accent.setFixedSize(3, 32)
+            accent.setStyleSheet(f"background: rgb({red}, {green}, {blue}); border-radius: 1px;")
+            content.addWidget(accent)
+
+            thumbnail = QLabel()
+            thumbnail.setObjectName("eventThumbnail")
+            thumbnail.setFixedSize(62, 44)
+            thumbnail.setAlignment(Qt.AlignmentFlag.AlignCenter)
             photo = self.store.media_path(row["photo"])
             if photo:
-                item.setIcon(QIcon(str(photo)))
+                thumbnail.setPixmap(QPixmap(str(photo)).scaled(
+                    60, 42, Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation,
+                ))
+            content.addWidget(thumbnail)
 
+            info = QVBoxLayout()
+            info.setSpacing(3)
+            title = QLabel(name)
+            title.setObjectName("eventName")
+            title.setWordWrap(True)
+            meta = QLabel(details)
+            meta.setObjectName("eventMeta")
+            info.addStretch()
+            info.addWidget(title)
+            info.addWidget(meta)
+            info.addStretch()
+            content.addLayout(info, 1)
             self.recent.addItem(item)
+            self.recent.setItemWidget(item, widget)
 
     def open_event(self, item):
         index = self.recent.row(item)

@@ -1,4 +1,5 @@
 import logging
+from collections import deque
 from datetime import datetime
 from pathlib import Path
 from queue import Empty, SimpleQueue
@@ -94,15 +95,65 @@ class SourceWorker(Thread):
         finally:
             notifier.close()
 
+    @staticmethod
+    def analyze_frame(frame, detector, face, tracker, position, monitor):
+        observation = face.analyze(frame) if face is not None else None
+        predictions, preview = detector.predict(
+            frame, monitor=monitor, face_overlay=observation is not None,
+        )
+        signals = tracker.update(observation, predictions.get("Distracted"), position)
+        for kind in (*FaceAnalysis.ACTIVITIES, "Seatbelt"):
+            if kind in predictions:
+                signals[kind] = predictions[kind]
+        belt = FaceAnalysis.belt_state(observation, frame.shape, signals.get("Seatbelt"))
+
+        if observation is not None:
+            if preview is frame:
+                preview = frame.copy()
+            face.draw_overlay(preview, observation, signals, belt)
+        return preview, signals
+
+    @staticmethod
+    def draw_fps(frame, fps):
+        height, width = frame.shape[:2]
+        scale = max(0.3, min(0.9, min(width, height) / 750))
+        margin = max(5, round(16 * scale))
+        font = cv2.FONT_HERSHEY_SIMPLEX
+        text = f"{fps:.1f} FPS"
+        (text_width, text_height), baseline = cv2.getTextSize(text, font, scale, 1)
+        if width < text_width + 3 * margin or height < text_height + baseline + 3 * margin:
+            return
+        left = width - text_width - 3 * margin
+        bottom = height - margin
+        top = bottom - text_height - baseline - 2 * margin
+        cv2.rectangle(frame, (left, top), (width - margin, bottom), (35, 25, 17), -1)
+        cv2.putText(frame, text, (left + margin, bottom - baseline - margin), font,
+                    scale, (240, 222, 152), 1, cv2.LINE_AA)
+
+    def open_face_analysis(self, static_image=False):
+        try:
+            return FaceAnalysis(self.settings, static_image=static_image), ""
+        except Exception:
+            LOGGER.exception("Không khởi tạo được Face Mesh")
+            return None, " · Chưa bật được phân tích khuôn mặt"
+
     def process_source(self, source, detector, notifier):
         live = isinstance(source, int)
+        self.publish(None, "Đang mở nguồn hình ảnh…", clear=True)
         if not live and Path(source).suffix.lower() in IMAGE_SUFFIXES:
             data = np.fromfile(source, dtype=np.uint8)
             frame = cv2.imdecode(data, cv2.IMREAD_COLOR) if data.size else None
             if frame is None:
                 raise ValueError("Không đọc được ảnh đã chọn.")
-            _, preview = detector.predict(frame)
-            self.publish(preview, "Ảnh đã phân tích")
+            face, face_error = self.open_face_analysis(static_image=True)
+            try:
+                preview, _ = self.analyze_frame(
+                    frame, detector, face, AttentionTracker(self.settings), 0, monitor=False,
+                )
+            finally:
+                if face is not None:
+                    face.close()
+            self.publish(preview, "Ảnh đã phân tích" + face_error)
             return
 
         capture = cv2.VideoCapture(source)
@@ -120,12 +171,7 @@ class SourceWorker(Thread):
                 message = "Không mở được camera." if live else "Không mở được video."
                 raise ValueError(message)
 
-            face_error = ""
-            try:
-                face = FaceAnalysis(self.settings)
-            except Exception:
-                LOGGER.exception("Không khởi tạo được Face Mesh")
-                face_error = " · Chưa bật được phân tích khuôn mặt"
+            face, face_error = self.open_face_analysis()
 
             fps = capture.get(cv2.CAP_PROP_FPS)
             fps = fps if 1 <= fps <= 240 else 25
@@ -133,6 +179,7 @@ class SourceWorker(Thread):
             index = 0
             last_position = -1.0
             source_name = "Camera" if live else "Video"
+            frame_times = deque(maxlen=20)
 
             while not self.stopping.is_set() and self.commands.empty():
                 ok, frame = capture.read()
@@ -162,18 +209,9 @@ class SourceWorker(Thread):
                     preview, signals = frame, {}
                     status += " · Thiếu sáng, tạm ngưng xác nhận"
                 else:
-                    predictions, preview = detector.predict(frame, monitor=True)
-                    if face is not None and preview is frame:
-                        preview = frame.copy()
-                    observation = face.analyze(frame, preview) if face else None
-                    if observation is not None:
-                        status += f" | EAR {observation.ear:.2f} | MAR {observation.mar:.2f}"
-                    signals = tracker.update(
-                        observation, predictions.get("Distracted"), position,
+                    preview, signals = self.analyze_frame(
+                        frame, detector, face, tracker, position, monitor=True,
                     )
-                    for kind in ("PhoneUse", "Smoking", "Drinking", "Eating"):
-                        if kind in predictions:
-                            signals[kind] = predictions[kind]
 
                 recorder.sample(preview, position)
                 for event in processor.update(signals, position):
@@ -201,6 +239,13 @@ class SourceWorker(Thread):
                     notifier.submit(row)
                     status += f" · {LABELS.get(event.kind, event.kind)}"
 
+                now = monotonic()
+                frame_times.append(now)
+                while len(frame_times) > 2 and now - frame_times[0] > 1:
+                    frame_times.popleft()
+                elapsed = now - frame_times[0]
+                if elapsed > 0:
+                    self.draw_fps(preview, (len(frame_times) - 1) / elapsed)
                 self.publish(preview, status + face_error)
                 if not live:
                     delay = max(0, min(0.1, start + index / fps - monotonic()))
