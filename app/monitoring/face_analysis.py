@@ -28,9 +28,10 @@ class FaceAnalysis:
         362, 398, 384, 385, 386, 387, 388, 466,
         263, 249, 390, 373, 374, 380, 381, 382,
     )
+    # Trace the outer lips so the contour remains visible when the mouth is closed.
     MOUTH_OUTLINE = (
-        78, 191, 80, 81, 82, 13, 312, 311, 310, 415,
-        308, 324, 318, 402, 317, 14, 87, 178, 88, 95,
+        61, 185, 40, 39, 37, 0, 267, 269, 270, 409,
+        291, 375, 321, 405, 314, 17, 84, 181, 91, 146,
     )
 
     FACE_OVAL = (10, 152, 234, 454, 93, 323, 172, 397, 127, 356)
@@ -102,6 +103,14 @@ class FaceAnalysis:
         )
         return "not_seen" if chest_in_frame else "unknown"
 
+    @classmethod
+    def face_states(cls, observation, signals):
+        states = [kind for kind in cls.FACE_STATES if kind in signals]
+        if not states:
+            has_pose = observation is not None and observation.yaw is not None
+            states.append("Alert" if has_pose else "Unknown")
+        return states
+
     def draw_overlay(self, preview, observation, signals, belt):
         points = observation.points
         height, width = preview.shape[:2]
@@ -111,9 +120,7 @@ class FaceAnalysis:
         x1, y1 = np.clip(np.floor(minimum - padding), 0, (width - 1, height - 1)).astype(int)
         x2, y2 = np.clip(np.ceil(maximum + padding), 0, (width - 1, height - 1)).astype(int)
 
-        states = [kind for kind in self.FACE_STATES if kind in signals]
-        if not states:
-            states.append("Alert" if observation.yaw is not None else "Unknown")
+        states = self.face_states(observation, signals)
         frame_color = self.STATUS_STYLES[states[0]][1]
         states.extend(kind for kind in self.ACTIVITIES if kind in signals)
         thickness = max(1, min(3, round(min(width, height) / 320)))
@@ -123,10 +130,13 @@ class FaceAnalysis:
                 bracket = np.array(((x + dx, y), (x, y), (x, y + dy)), dtype=np.int32)
                 cv2.polylines(preview, [bracket], False, (34, 23, 15), thickness + 2, cv2.LINE_AA)
                 cv2.polylines(preview, [bracket], False, frame_color, thickness, cv2.LINE_AA)
-        eye_color = (153, 227, 161) if "EyesClosed" not in signals else (102, 211, 255)
-        contours = [(self.LEFT_EYE_OUTLINE, eye_color), (self.RIGHT_EYE_OUTLINE, eye_color)]
-        if "Yawning" in signals:
-            contours.append((self.MOUTH_OUTLINE, self.STATUS_STYLES["Yawning"][1]))
+        eye_color = self.STATUS_STYLES["EyesClosed"][1] if "EyesClosed" in signals else (121, 238, 105)
+        mouth_color = self.STATUS_STYLES["Yawning"][1] if "Yawning" in signals else (249, 218, 79)
+        contours = (
+            (self.LEFT_EYE_OUTLINE, eye_color),
+            (self.RIGHT_EYE_OUTLINE, eye_color),
+            (self.MOUTH_OUTLINE, mouth_color),
+        )
         for indices, color in contours:
             contour = np.rint(points[list(indices)]).astype(np.int32)
             cv2.polylines(

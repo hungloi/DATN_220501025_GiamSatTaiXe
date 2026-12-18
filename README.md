@@ -5,6 +5,29 @@ Trịnh Hưng Lợi · MSSV 220501025
 
 Ứng dụng Desktop viết bằng Python và PySide6. YOLO11n nhận diện hành vi từ webcam, video và ảnh. MediaPipe Face Mesh theo dõi mắt, miệng và hướng đầu để phát hiện nhắm mắt kéo dài, ngáp và quay đầu.
 
+## Mở bản Windows đã đóng gói
+
+1. Tải cả hai tệp `GiamSatTaiXe_TrinhHungLoi-Windows-1.zip` và `GiamSatTaiXe_TrinhHungLoi-Windows-2.zip` trong [GitHub Releases](https://github.com/hungloi/DATN_220501025_GiamSatTaiXe/releases/latest).
+2. Giải nén lần lượt hai tệp vào **cùng một thư mục đích**, ví dụ `D:\UngDung`. Khi Windows hỏi, chọn gộp thư mục. Cả hai gói đều cần thiết, kể cả khi dùng CPU.
+3. Mở `D:\UngDung\GiamSatTaiXe_TrinhHungLoi` và nhấp đúp `GiamSatTaiXe_TrinhHungLoi.exe`. Ứng dụng tự mở webcam và không cần cài Python.
+
+Khi chuyển máy, chép nguyên thư mục gồm cả `_internal` và `config` vào vị trí có quyền ghi.
+
+Bản EXE dùng `config\monitoring.json` và lưu lịch sử trong `runtime` cạnh file EXE. Nếu GPU số 0 được chọn nhưng CUDA không khả dụng, bản này chuyển sang CPU. Telegram chỉ gửi khi có thông tin bot trong môi trường hoặc trong `config\telegram.env` của bản EXE.
+
+Khi chia sẻ, bỏ thư mục `runtime` và tệp `config\telegram.env` để giữ riêng ảnh, video, lịch sử và thông tin bot.
+
+Để đóng gói lại trên Windows sau khi cài các thư viện ở phần dưới, chạy các lệnh sau từ thư mục dự án. Chọn thư mục đầu ra mới nếu đã có bản chứa dữ liệu cần giữ.
+
+```cmd
+.venv\Scripts\python.exe -m pip install pyinstaller==6.22.3
+.venv\Scripts\python.exe -m PyInstaller GiamSatTaiXe_TrinhHungLoi.spec
+```
+
+Bản chạy nằm trong `dist\GiamSatTaiXe_TrinhHungLoi`. Để tạo hai gói ZIP từ bản PyTorch CUDA 11.8 ở dưới, chạy `.venv\Scripts\python.exe windows\package_release.py`.
+
+Tham số `--self-test` kiểm tra mô hình, Face Mesh, giao diện và cơ sở dữ liệu tạm mà không bật webcam. Xem kết quả trong `runtime\self-test.log` cạnh file EXE.
+
 ## Cài đặt
 
 Dùng Python 3.11 hoặc 3.12 bản 64 bit trên Windows. Đặt trọng số tại `models/yolo11n/best.pt`. Mở CMD trong thư mục dự án và chạy từng dòng.
@@ -49,9 +72,11 @@ Nếu máy không có GPU NVIDIA hoặc kiểm tra CUDA trả về `False`, đ�
 
 ## Sử dụng ứng dụng
 
-Webcam tự mở khi khởi động. Dùng nút **Mở video hoặc ảnh** để chọn tệp. Ảnh tĩnh chỉ hiển thị kết quả nhận diện. Webcam và video có thể tạo sự kiện khi đạt ngưỡng xác nhận.
+**Giám sát** tự mở webcam khi khởi động. Dùng nút **Mở video hoặc ảnh** để chọn tệp và **Về camera** để quay lại. Ảnh tĩnh chỉ hiển thị kết quả nhận diện. Webcam và video có thể tạo sự kiện khi đạt ngưỡng xác nhận. Nhấn biểu tượng toàn màn hình để phóng to, nhấn Esc để thoát.
 
-Trong màn Thống kê, nhấp đúp vào một sự kiện để xem ảnh hoặc clip. Báo cáo Excel lấy dữ liệu theo bộ lọc đang chọn và gồm ba sheet: Báo cáo, Biểu đồ và Chi tiết sự kiện. Nếu xuất ZIP kèm minh chứng, giải nén cả gói trước khi mở liên kết trong Excel.
+**Thống kê** hiển thị số liệu và biểu đồ theo khoảng ngày, hành vi và nguồn đang chọn. Báo cáo Excel dùng cùng bộ lọc và gồm ba trang tính Báo cáo, Biểu đồ và Chi tiết sự kiện. Nếu xuất ZIP kèm minh chứng, giải nén cả gói trước khi mở liên kết trong Excel.
+
+**Tra cứu** cho phép lọc thêm theo trạng thái Telegram. Nhấn **Tìm kiếm** để áp dụng hoặc **Đặt lại** để xem toàn bộ lịch sử. Mỗi trang hiển thị tối đa 5 sự kiện. Nhấn vào một sự kiện trên bất kỳ màn hình nào để mở ảnh, xem clip hoặc mở thư mục minh chứng. Nhấn biểu tượng phát trong cột Clip để xem video ngay.
 
 Lịch sử nằm trong runtime/events.sqlite. Ảnh và clip nằm trong runtime/evidence/.
 

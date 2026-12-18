@@ -1,10 +1,12 @@
 import json
 import os
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MODEL_FILE = ROOT / "models" / "yolo11n" / "best.pt"
-RUNTIME = ROOT / "runtime"
+APP_DIR = Path(sys.executable).parent if getattr(sys, "frozen", False) else ROOT
+RUNTIME = APP_DIR / "runtime"
 
 LABELS = {
     "PhoneUse": "Dùng điện thoại",
@@ -23,8 +25,14 @@ LABELS = {
 
 
 def load_settings():
-    path = ROOT / "config" / "monitoring.json"
+    path = APP_DIR / "config" / "monitoring.json"
     settings = json.loads(path.read_text(encoding="utf-8-sig"))
+
+    if getattr(sys, "frozen", False) and str(settings["device"]) == "0":
+        import torch
+
+        if not torch.cuda.is_available():
+            settings["device"] = "cpu"
 
     if settings["image_size"] <= 0 or settings["image_size"] % 32:
         raise ValueError("image_size phải là số dương chia hết cho 32.")
@@ -36,7 +44,7 @@ def load_settings():
 
 
 def telegram_credentials():
-    path = ROOT / "config" / "telegram.env"
+    path = APP_DIR / "config" / "telegram.env"
     values = {}
     if path.is_file():
         for line in path.read_text(encoding="utf-8-sig").splitlines():

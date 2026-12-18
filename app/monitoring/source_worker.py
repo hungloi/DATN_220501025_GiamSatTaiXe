@@ -1,5 +1,4 @@
 import logging
-from collections import deque
 from datetime import datetime
 from pathlib import Path
 from queue import Empty, SimpleQueue
@@ -34,6 +33,7 @@ class SourceWorker(Thread):
         self.frame = None
         self.status = "Đang nạp mô hình…"
         self.clear_preview = False
+        self.preview_states = (None, None)
         self.sound_pending = False
 
     def choose_source(self, source):
@@ -44,19 +44,20 @@ class SourceWorker(Thread):
     def request_stop(self):
         self.stopping.set()
 
-    def publish(self, frame, status, clear=False):
+    def publish(self, frame, status, clear=False, states=(None, None)):
         with self.lock:
             if frame is not None or clear:
                 self.frame = frame
             self.status = status
             self.clear_preview = clear
+            self.preview_states = states
 
     def read_preview(self):
         with self.lock:
             frame, clear = self.frame, self.clear_preview
             self.frame = None
             self.clear_preview = False
-            return frame, self.status, clear
+            return frame, self.status, clear, self.preview_states
 
     def take_sound_alert(self):
         with self.lock:
@@ -111,24 +112,10 @@ class SourceWorker(Thread):
             if preview is frame:
                 preview = frame.copy()
             face.draw_overlay(preview, observation, signals, belt)
-        return preview, signals
-
-    @staticmethod
-    def draw_fps(frame, fps):
-        height, width = frame.shape[:2]
-        scale = max(0.3, min(0.9, min(width, height) / 750))
-        margin = max(5, round(16 * scale))
-        font = cv2.FONT_HERSHEY_SIMPLEX
-        text = f"{fps:.1f} FPS"
-        (text_width, text_height), baseline = cv2.getTextSize(text, font, scale, 1)
-        if width < text_width + 3 * margin or height < text_height + baseline + 3 * margin:
-            return
-        left = width - text_width - 3 * margin
-        bottom = height - margin
-        top = bottom - text_height - baseline - 2 * margin
-        cv2.rectangle(frame, (left, top), (width - margin, bottom), (35, 25, 17), -1)
-        cv2.putText(frame, text, (left + margin, bottom - baseline - margin), font,
-                    scale, (240, 222, 152), 1, cv2.LINE_AA)
+        attention = FaceAnalysis.face_states(observation, signals)[0]
+        if attention in ("Alert", "Unknown"):
+            attention = next((kind for kind in FaceAnalysis.ACTIVITIES if kind in signals), attention)
+        return preview, signals, (attention, belt)
 
     def open_face_analysis(self, static_image=False):
         try:
@@ -147,13 +134,13 @@ class SourceWorker(Thread):
                 raise ValueError("Không đọc được ảnh đã chọn.")
             face, face_error = self.open_face_analysis(static_image=True)
             try:
-                preview, _ = self.analyze_frame(
+                preview, _, states = self.analyze_frame(
                     frame, detector, face, AttentionTracker(self.settings), 0, monitor=False,
                 )
             finally:
                 if face is not None:
                     face.close()
-            self.publish(preview, "Ảnh đã phân tích" + face_error)
+            self.publish(preview, "Ảnh đã phân tích" + face_error, states=states)
             return
 
         capture = cv2.VideoCapture(source)
@@ -179,13 +166,12 @@ class SourceWorker(Thread):
             index = 0
             last_position = -1.0
             source_name = "Camera" if live else "Video"
-            frame_times = deque(maxlen=20)
 
             while not self.stopping.is_set() and self.commands.empty():
                 ok, frame = capture.read()
                 if not ok:
                     status = "Camera đã ngắt" if live else "Đã phân tích xong video"
-                    self.publish(None, status)
+                    self.publish(None, status, clear=live)
                     break
 
                 if live:
@@ -206,10 +192,10 @@ class SourceWorker(Thread):
                 if dark:
                     tracker.update(None, None, position)
                     processor.reset()
-                    preview, signals = frame, {}
+                    preview, signals, states = frame, {}, (None, None)
                     status += " · Thiếu sáng, tạm ngưng xác nhận"
                 else:
-                    preview, signals = self.analyze_frame(
+                    preview, signals, states = self.analyze_frame(
                         frame, detector, face, tracker, position, monitor=True,
                     )
 
@@ -239,14 +225,7 @@ class SourceWorker(Thread):
                     notifier.submit(row)
                     status += f" · {LABELS.get(event.kind, event.kind)}"
 
-                now = monotonic()
-                frame_times.append(now)
-                while len(frame_times) > 2 and now - frame_times[0] > 1:
-                    frame_times.popleft()
-                elapsed = now - frame_times[0]
-                if elapsed > 0:
-                    self.draw_fps(preview, (len(frame_times) - 1) / elapsed)
-                self.publish(preview, status + face_error)
+                self.publish(preview, status + face_error, states=states)
                 if not live:
                     delay = max(0, min(0.1, start + index / fps - monotonic()))
                     self.stopping.wait(delay)

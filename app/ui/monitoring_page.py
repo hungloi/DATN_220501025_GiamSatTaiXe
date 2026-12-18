@@ -1,243 +1,146 @@
 import logging
+from collections import deque
+from datetime import date, datetime
+from html import escape
+from time import monotonic
 
-import cv2
-from PySide6.QtCore import QSize, Qt, QUrl, Signal
-from PySide6.QtGui import QImage, QPixmap
+from PySide6.QtCore import Qt, QUrl, Signal
+from PySide6.QtGui import QImage
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtWidgets import (
-    QCheckBox,
-    QFileDialog,
-    QFrame,
-    QHBoxLayout,
-    QLabel,
-    QListWidget,
-    QListWidgetItem,
-    QPushButton,
-    QSizePolicy,
-    QVBoxLayout,
-    QWidget,
+    QFileDialog, QHBoxLayout, QMenu, QScrollArea, QSizePolicy, QVBoxLayout, QWidget,
 )
 
 from app.config import LABELS, ROOT
 from app.monitoring.face_analysis import FaceAnalysis
 from app.ui.event_detail_dialog import EventDetailDialog
+from app.ui.media_view import MediaView
+from app.ui.widgets import MUTED, Metrics, Switch, button, label, panel, symbol, thumbnail
 
 LOGGER = logging.getLogger(__name__)
 
-MONITORING_STYLE = """
-QWidget#monitoringPage {
-    background: #111720;
-}
-
-QLabel#monitorTitle {
-    color: #f1f5f9;
-    font-size: 26px;
-    font-weight: 600;
-}
-
-QFrame#cameraPanel {
-    background: #0a0f16;
-    border: 1px solid #253342;
-    border-radius: 12px;
-}
-
-QFrame#eventPanel {
-    background: #1c2734;
-    border: 1px solid #304052;
-    border-radius: 12px;
-}
-
-QFrame#cameraPanel QLabel#cameraPreview {
-    background: #090e14;
-    color: #9fb1c2;
-    border-radius: 8px;
-}
-
-QLabel#cameraStatus {
-    color: #a6d8d1;
-    font-size: 12px;
-    font-weight: 600;
-}
-
-QPushButton#primary {
-    background: #b2e9dd;
-    border-color: #b2e9dd;
-    color: #122c2b;
-}
-
-QPushButton#primary:hover {
-    background: #d0f5eb;
-}
-
-QLabel#eventHeading {
-    color: #e7edf4;
-    font-size: 16px;
-    font-weight: 600;
-}
-
-QLabel#emptyEvents {
-    color: #9fb1c2;
-    padding: 16px 4px;
-}
-
-QListWidget#recentEvents {
-    background: transparent;
-    border: none;
-    outline: none;
-}
-
-QListWidget#recentEvents::item {
-    border-radius: 8px;
-}
-
-QListWidget#recentEvents::item:hover {
-    background: #29394a;
-}
-
-QListWidget#recentEvents::item:selected {
-    background: #30465d;
-    color: #ffffff;
-}
-
-QWidget#eventRow {
-    background: transparent;
-}
-
-QLabel#eventName {
-    color: #eef3f8;
-    font-weight: 600;
-}
-
-QLabel#eventMeta {
-    color: #b4c4d3;
-    font-size: 11px;
-}
-
-QLabel#eventThumbnail {
-    background: #111923;
-    border: 1px solid #33485d;
-    border-radius: 5px;
-}
-"""
-
 
 class MonitoringPage(QWidget):
-    dashboard_requested = Signal()
+    search_requested = Signal(object)
 
     def __init__(self, worker, store, camera):
         super().__init__()
         self.worker = worker
         self.store = store
         self.camera = camera
-        self.rows = []
-        self.frame = None
-
-        self.setObjectName("monitoringPage")
-        self.setStyleSheet(MONITORING_STYLE)
-
+        self.source = "Webcam"
+        self.kind = None
+        self.recent_key = None
+        self.frame_times = deque(maxlen=25)
+        self.started = None
+        self.last_status = None
         self.alert_audio = QAudioOutput(self)
         self.alert_audio.setVolume(0.25)
         self.alert_player = QMediaPlayer(self)
         self.alert_player.setAudioOutput(self.alert_audio)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(22, 16, 22, 20)
-        layout.setSpacing(16)
         layout.addLayout(self.build_header())
-
         body = QHBoxLayout()
-        body.setSpacing(16)
-        body.addWidget(self.build_camera_panel(), 1)
-        body.addWidget(self.build_event_panel())
+        body.setSpacing(17)
+        body.addWidget(self.build_camera_panel(), 67)
+        body.addWidget(self.build_event_panel(), 33)
         layout.addLayout(body, 1)
-
         self.configure_alert_audio()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        pad = max(18, min(44, round(self.height() * .043)))
+        self.layout().setContentsMargins(pad, pad, pad, pad + 3)
+        self.layout().setSpacing(pad)
 
     def build_header(self):
         header = QHBoxLayout()
-        header.setSpacing(10)
-
-        title = QLabel("Giám sát tài xế")
-        title.setObjectName("monitorTitle")
-        header.addWidget(title)
-        header.addStretch()
-
-        self.sound_toggle = QCheckBox("Âm thanh")
+        header.setSpacing(13)
+        self.camera_heading = label("Camera tài xế", "title")
+        header.addWidget(self.camera_heading)
+        header.addSpacing(7)
+        self.status = label("Đang nạp mô hình…", "secondary")
+        self.status.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.status.setWordWrap(True)
+        header.addWidget(self.status, 1)
+        self.return_camera = button("Về camera")
+        self.return_camera.clicked.connect(self.open_camera)
+        self.return_camera.hide()
+        header.addWidget(self.return_camera)
+        header.addWidget(symbol("volume", 23, MUTED))
+        header.addWidget(label("Âm báo", "secondary"))
+        self.sound_toggle = Switch("Âm báo")
         self.sound_toggle.toggled.connect(self.on_sound_toggled)
         header.addWidget(self.sound_toggle)
-
-        dashboard = QPushButton("Thống kê")
-        dashboard.clicked.connect(self.dashboard_requested.emit)
-        header.addWidget(dashboard)
-
-        upload = QPushButton("Mở video hoặc ảnh")
-        upload.setObjectName("primary")
+        header.addSpacing(14)
+        upload = button("  Mở video hoặc ảnh", "primary", "folder", size=23)
         upload.clicked.connect(self.choose_file)
         header.addWidget(upload)
-
         return header
 
     def build_camera_panel(self):
-        panel = QFrame()
-        panel.setObjectName("cameraPanel")
-
-        layout = QVBoxLayout(panel)
-        layout.setContentsMargins(9, 6, 9, 9)
-        layout.setSpacing(6)
-
-        status_line = QHBoxLayout()
-        self.status = QLabel("Đang nạp mô hình…")
-        self.status.setObjectName("cameraStatus")
-        self.status.setWordWrap(True)
-        status_line.addWidget(self.status, 1)
-
-        self.return_camera = QPushButton("Về trực tiếp")
-        self.return_camera.clicked.connect(self.open_camera)
-        self.return_camera.hide()
-        status_line.addWidget(self.return_camera)
-        layout.addLayout(status_line)
-
-        self.preview = QLabel("Đang mở nguồn hình ảnh…")
-        self.preview.setObjectName("cameraPreview")
-        self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.preview.setSizePolicy(
-            QSizePolicy.Policy.Ignored,
-            QSizePolicy.Policy.Ignored,
-        )
+        card = panel()
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        self.preview = MediaView("Đang mở nguồn hình ảnh…")
+        self.stamp = label("", "overlay")
+        self.fps = label("", "overlay")
+        self.belt = label("", "belt")
+        self.belt.hide()
+        self.preview.controls.insertWidget(0, self.stamp)
+        self.preview.controls.insertWidget(2, self.fps)
+        self.preview.body.insertWidget(0, self.belt, 0, Qt.AlignRight)
         layout.addWidget(self.preview, 1)
-
-        return panel
+        metrics = Metrics(("Trạng thái tài xế", "Nguồn hình ảnh", "Thời gian giám sát"))
+        self.attention, self.source_label, self.duration = metrics.values
+        self.attention.setTextFormat(Qt.RichText)
+        self.source_label.setText(self.source)
+        self.duration.setText("00:00:00")
+        layout.addWidget(metrics)
+        return card
 
     def build_event_panel(self):
-        panel = QFrame()
-        panel.setObjectName("eventPanel")
-        panel.setFixedWidth(292)
-        panel.setSizePolicy(
-            QSizePolicy.Policy.Preferred,
-            QSizePolicy.Policy.Expanding,
-        )
-
-        layout = QVBoxLayout(panel)
-        layout.setContentsMargins(14, 14, 14, 10)
-        layout.setSpacing(10)
-
-        heading = QLabel("Sự kiện gần đây")
-        heading.setObjectName("eventHeading")
-        layout.addWidget(heading)
-
-        self.empty_events = QLabel("Chưa có sự kiện nào được ghi nhận.")
-        self.empty_events.setObjectName("emptyEvents")
-        self.empty_events.setWordWrap(True)
-        layout.addWidget(self.empty_events)
-
-        self.recent = QListWidget()
-        self.recent.setObjectName("recentEvents")
-        self.recent.setSpacing(3)
-        self.recent.setToolTip("Nhấp đúp vào sự kiện để xem minh chứng")
-        self.recent.itemActivated.connect(self.open_event)
+        card = panel()
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(20, 13, 18, 20)
+        layout.setSpacing(12)
+        heading = QHBoxLayout()
+        heading.addWidget(label("Sự kiện gần đây", "recentTitle"))
+        heading.addStretch()
+        self.filter_button = button("", "plain", "filter", "Lọc sự kiện gần đây", 25)
+        self.filter_button.setFixedWidth(32)
+        menu = QMenu(self.filter_button)
+        for kind, name in [(None, "Tất cả hành vi"), *LABELS.items()]:
+            action = menu.addAction(name)
+            action.setData(kind)
+            action.setCheckable(True)
+        menu.actions()[0].setChecked(True)
+        menu.triggered.connect(self.select_filter)
+        self.filter_button.setMenu(menu)
+        heading.addWidget(self.filter_button)
+        layout.addLayout(heading)
+        self.recent = QScrollArea()
+        self.recent.setWidgetResizable(True)
+        self.recent.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.recent.setAccessibleName("Danh sách sự kiện gần đây")
         layout.addWidget(self.recent, 1)
+        link = button("Xem tất cả sự kiện  ", "link", "arrow")
+        link.setLayoutDirection(Qt.RightToLeft)
+        link.clicked.connect(lambda: self.search_requested.emit(self.kind))
+        footer = QHBoxLayout()
+        footer.addWidget(link)
+        footer.addStretch()
+        layout.addLayout(footer)
+        return card
 
-        return panel
+    def select_filter(self, action):
+        for item in self.filter_button.menu().actions():
+            item.setChecked(item == action)
+        self.kind = action.data()
+        self.filter_button.setToolTip(action.text())
+        self.refresh()
 
     def configure_alert_audio(self):
         sound_file = ROOT / "assets" / "alert.mp3"
@@ -245,7 +148,6 @@ class MonitoringPage(QWidget):
             self.sound_toggle.setEnabled(False)
             self.sound_toggle.setToolTip("Thiếu tệp assets/alert.mp3")
             return
-
         self.sound_toggle.setChecked(True)
         self.sound_toggle.setToolTip("Phát còi khi webcam xác nhận sự kiện mới")
         self.alert_player.errorOccurred.connect(self.on_alert_error)
@@ -264,130 +166,140 @@ class MonitoringPage(QWidget):
 
     def choose_file(self):
         path, _ = QFileDialog.getOpenFileName(
-            self,
-            "Tải video / ảnh",
-            "",
+            self, "Mở video hoặc ảnh", "",
             "Video và ảnh (*.mp4 *.avi *.mkv *.mov *.jpg *.jpeg *.png *.bmp *.webp)",
         )
         if path:
             self.alert_player.stop()
             self.worker.choose_source(path)
+            self.source = "Tệp"
+            self.camera_heading.setText("Phân tích tệp")
             self.return_camera.show()
 
     def open_camera(self):
         self.worker.choose_source(self.camera)
+        self.source = "Webcam"
+        self.camera_heading.setText("Camera tài xế")
         self.return_camera.hide()
 
     def refresh_frame(self):
-        sound_pending = self.worker.take_sound_alert()
-        if (
-            sound_pending
-            and self.sound_toggle.isChecked()
-            and self.alert_player.playbackState()
-            != QMediaPlayer.PlaybackState.PlayingState
-        ):
+        if (self.worker.take_sound_alert() and self.sound_toggle.isChecked()
+                and self.alert_player.playbackState() != QMediaPlayer.PlayingState):
             self.alert_player.setPosition(0)
             self.alert_player.play()
 
-        frame, status, clear = self.worker.read_preview()
-        if self.status.text() != status:
-            self.status.setText(status)
-
+        frame, status, clear, (attention, belt) = self.worker.read_preview()
+        if status != self.last_status:
+            self.last_status = status
+            self.set_status(status)
         if clear:
-            self.frame = None
-            self.preview.setText(status)
-
-        if frame is not None:
-            rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            height, width = rgb.shape[:2]
-            image = QImage(
-                rgb.data,
-                width,
-                height,
-                rgb.strides[0],
-                QImage.Format.Format_RGB888,
-            )
-            self.frame = QPixmap.fromImage(image)
-            self.fit_frame()
-
-    def fit_frame(self):
-        if self.frame is None or self.preview.size().isEmpty():
+            self.started = None
+            self.frame_times.clear()
+            self.fps.clear()
+            self.stamp.clear()
+            self.duration.setText("00:00:00")
+            self.preview.message = status
+            self.preview.set_image(QImage())
+        if frame is None and not clear:
             return
 
-        self.preview.setPixmap(self.frame.scaled(
-            self.preview.size(),
-            Qt.AspectRatioMode.KeepAspectRatio,
-            Qt.TransformationMode.SmoothTransformation,
-        ))
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        self.fit_frame()
-
-    def refresh_events(self):
-        rows = self.store.query(limit=6)
-        if [row["id"] for row in rows] == [row["id"] for row in self.rows]:
+        text = FaceAnalysis.STATUS_STYLES[attention][0] if attention else "Chưa có dữ liệu"
+        color = "#35ce85" if attention == "Alert" else "#ed9528"
+        if attention in (None, "Unknown"):
+            color = "#9da0ae"
+        if self.attention.toolTip() != text:
+            self.attention.setText(f'<span style="color:{color}">●</span>  {text}')
+            self.attention.setToolTip(text)
+        self.belt.setText(FaceAnalysis.BELT_STYLES.get(belt, ("",))[0])
+        self.belt.setVisible(bool(self.belt.text()))
+        self.source_label.setText(self.source)
+        if frame is None:
             return
+        now = monotonic()
+        self.started = self.started or now
+        elapsed = int(now - self.started)
+        self.duration.setText(f"{elapsed // 3600:02}:{elapsed // 60 % 60:02}:{elapsed % 60:02}")
+        self.stamp.setText(datetime.now().strftime("%d/%m/%Y     %H:%M:%S"))
+        self.frame_times.append(now)
+        if now > self.frame_times[0]:
+            rate = (len(self.frame_times) - 1) / (now - self.frame_times[0])
+            self.fps.setText(f"{rate:.0f} FPS")
+        height, width = frame.shape[:2]
+        self.preview.set_image(QImage(
+            frame.data, width, height, frame.strides[0], QImage.Format_BGR888,
+        ).copy())
 
-        self.rows = rows
-        self.empty_events.setVisible(not rows)
-        self.recent.clear()
+    def set_status(self, status):
+        live = status.startswith("●")
+        error = status.startswith(("Lỗi", "Không", "Camera đã ngắt"))
+        if live:
+            self.source = "Webcam"
+        elif status.startswith("Ảnh"):
+            self.source = "Ảnh"
+        elif status.startswith("Video"):
+            self.source = "Video"
+        color = "#35ce85" if live else "#787b90"
+        if error:
+            color = "#e04d4d"
+            self.return_camera.show()
+        elif "Thiếu sáng" in status or "Chưa bật" in status:
+            color = "#ed9528"
+        self.status.setToolTip(status)
+        self.status.setTextFormat(Qt.RichText)
+        text = escape(status.lstrip("● ")) if not error else "Nguồn không khả dụng"
+        self.status.setText(f'<span style="color:{color}">●</span>  {text}')
 
+    def refresh(self):
+        rows = self.store.query(kind=self.kind, limit=5)
+        key = (rows, self.kind, date.today(), self.width() // 100, self.height() // 50)
+        if key == self.recent_key:
+            return
+        self.recent_key = key
+        content = panel("events")
+        layout = QVBoxLayout(content)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        day = None
+        if not rows:
+            empty = label("Chưa có sự kiện nào." if not self.kind else "Chưa có sự kiện phù hợp.", "muted")
+            layout.addWidget(empty)
         for row in rows:
-            name = LABELS.get(row["kind"], row["kind"])
-            time = row["occurred_at"][11:19]
-            details = f'{time}  ·  {row["source"]}'
-            item = QListWidgetItem()
-            item.setData(Qt.ItemDataRole.AccessibleTextRole, f"{name}, {details}")
-            item.setSizeHint(QSize(0, 66))
+            moment = datetime.fromisoformat(row["occurred_at"])
+            if moment.date() != day:
+                if day:
+                    layout.addSpacing(10)
+                day = moment.date()
+                caption = "Hôm nay" if day == date.today() else moment.strftime("%d/%m/%Y")
+                layout.addWidget(label(caption, "secondary"))
+                layout.addSpacing(5)
+            layout.addWidget(self.recent_item(row, moment))
+        layout.addStretch()
+        self.recent.setWidget(content)
 
-            widget = QWidget()
-            widget.setObjectName("eventRow")
-            widget.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-            content = QHBoxLayout(widget)
-            content.setContentsMargins(5, 4, 5, 4)
-            content.setSpacing(8)
+    def recent_item(self, row, moment):
+        name = LABELS.get(row["kind"], row["kind"])
+        item = button("", "row", tip=f"{name} · {moment:%H:%M:%S}")
+        item.clicked.connect(lambda: self.open_event(row["id"]))
+        line = QHBoxLayout(item)
+        line.setContentsMargins(1, 4, 0, 4)
+        line.setSpacing(12)
+        width = max(70, min(130, int(self.width() * .072)))
+        line.addWidget(thumbnail(self.store, row, width, round(width * .55)))
+        info = QVBoxLayout()
+        info.setSpacing(1)
+        title = label(name, "eventName")
+        title.setWordWrap(True)
+        info.addWidget(title)
+        info.addWidget(label(moment.strftime("%H:%M:%S"), "muted"))
+        line.addLayout(info, 1)
+        line.addWidget(symbol("right", 16, MUTED))
+        for child in item.findChildren(QWidget):
+            child.setAttribute(Qt.WA_TransparentForMouseEvents)
+        height = max(round(width * .75), 63)
+        item.setStyleSheet(f"QPushButton#row {{ min-height: {height}px; max-height: {height}px; }}")
+        return item
 
-            _, (blue, green, red) = FaceAnalysis.STATUS_STYLES.get(
-                row["kind"], FaceAnalysis.STATUS_STYLES["Unknown"],
-            )
-            accent = QFrame()
-            accent.setFixedSize(3, 32)
-            accent.setStyleSheet(f"background: rgb({red}, {green}, {blue}); border-radius: 1px;")
-            content.addWidget(accent)
-
-            thumbnail = QLabel()
-            thumbnail.setObjectName("eventThumbnail")
-            thumbnail.setFixedSize(62, 44)
-            thumbnail.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            photo = self.store.media_path(row["photo"])
-            if photo:
-                thumbnail.setPixmap(QPixmap(str(photo)).scaled(
-                    60, 42, Qt.AspectRatioMode.KeepAspectRatio,
-                    Qt.TransformationMode.SmoothTransformation,
-                ))
-            content.addWidget(thumbnail)
-
-            info = QVBoxLayout()
-            info.setSpacing(3)
-            title = QLabel(name)
-            title.setObjectName("eventName")
-            title.setWordWrap(True)
-            meta = QLabel(details)
-            meta.setObjectName("eventMeta")
-            info.addStretch()
-            info.addWidget(title)
-            info.addWidget(meta)
-            info.addStretch()
-            content.addLayout(info, 1)
-            self.recent.addItem(item)
-            self.recent.setItemWidget(item, widget)
-
-    def open_event(self, item):
-        index = self.recent.row(item)
-        if not 0 <= index < len(self.rows):
-            return
-
-        row = self.store.get(self.rows[index]["id"])
+    def open_event(self, event_id):
+        row = self.store.get(event_id)
         if row:
-            EventDetailDialog(row, self.store, self).exec()
+            EventDetailDialog.open_for(row, self.store, self)
