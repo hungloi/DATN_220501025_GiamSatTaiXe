@@ -7,9 +7,9 @@ Trịnh Hưng Lợi · MSSV 220501025
 
 ## Tải ứng dụng cho Android 7.0 trở lên
 
-**[Tải GiamSatTaiXe_TrinhHungLoi.apk · 74 MB](https://github.com/hungloi/DATN_220501025_GiamSatTaiXe/releases/download/android-v1.0.0-beta.1/GiamSatTaiXe_TrinhHungLoi.apk)** · [Hướng dẫn sử dụng](android/README.md)
+**[Tải GiamSatTaiXe_TrinhHungLoi.apk · Android Beta 2](https://github.com/hungloi/DATN_220501025_GiamSatTaiXe/releases/download/android-v1.0.0-beta.2/GiamSatTaiXe_TrinhHungLoi.apk)** · [Hướng dẫn sử dụng](android/README.md)
 
-Bản thử nghiệm 1.0.0 Beta 1 dùng chung một APK cho ARM và x86, cả 32-bit lẫn 64-bit. Mở tệp trên điện thoại để cài và cấp quyền camera khi ứng dụng hỏi. Thử khi xe đang đỗ. Bản này đã được kiểm tra trên máy ảo Android 7 và 15, chưa được kiểm chứng trên mọi thiết bị thực.
+Bản thử nghiệm 1.0.0 Beta 2 dùng chung một APK cho ARM và x86, cả 32-bit lẫn 64-bit. Mở tệp trên điện thoại để cài hoặc cập nhật từ Beta 1. Thử khi xe đang đỗ. Bản này thay icon và màn hình chào, giữ nguyên chức năng giám sát của Beta 1.
 
 ## Tải ứng dụng cho Windows 64 bit
 
@@ -39,7 +39,7 @@ py -3.11 -m venv .venv
 .venv\Scripts\python.exe windows\package_release.py
 ```
 
-Lệnh cuối xuất ONNX từ `models\yolo11n\best.pt`, tạo icon từ `windows\app.svg`, đóng gói `dist\GiamSatTaiXe_TrinhHungLoi.exe` rồi chạy kiểm tra tự động.
+Lệnh cuối xuất ONNX từ `models\yolo11n\best.pt`, tạo icon từ `assets\GiamSatTaiXe.png` dùng chung với Android, đóng gói `dist\GiamSatTaiXe_TrinhHungLoi.exe` rồi chạy kiểm tra tự động.
 
 Để kiểm tra lại mà không bật webcam, chạy `dist\GiamSatTaiXe_TrinhHungLoi.exe --self-test`. Nhật ký nằm ở `self-test.log` trong thư mục chạy lệnh.
 

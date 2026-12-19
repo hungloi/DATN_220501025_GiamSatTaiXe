@@ -5,10 +5,15 @@ plugins {
 
 def model = rootProject.file('../build/onnx/best.onnx')
 def shared = layout.buildDirectory.dir('generated/driverAssets')
-def copyAssets = tasks.register('prepareDriverAssets', Copy) {
+def artwork = layout.buildDirectory.dir('generated/driverArtwork')
+def copyArtwork = tasks.register('prepareDriverArtwork', Copy) {
+    from(rootProject.file('../assets/GiamSatTaiXe.png'))
+    into(artwork.map { it.dir('drawable-nodpi') })
+    rename { 'driver_icon.png' }
+}
+def copyAssets = tasks.register('prepareDriverAssets', Sync) {
     from(model)
     from(rootProject.file('../config/monitoring.json'))
-    from(rootProject.file('../assets/GiamSatTaiXe.png'))
     from(rootProject.file('../assets/alert.mp3'))
     into(shared)
     doFirst {
@@ -23,8 +28,8 @@ android {
         applicationId 'vn.trinhhungloi.giamsat'
         minSdk 24
         targetSdk 36
-        versionCode 1
-        versionName '1.0.0-beta.1'
+        versionCode 2
+        versionName '1.0.0-beta.2'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
     compileOptions {
@@ -33,6 +38,7 @@ android {
     }
     kotlinOptions { jvmTarget = '17' }
     sourceSets.main.assets.srcDir(shared)
+    sourceSets.main.res.srcDir(artwork)
     androidResources { noCompress += ['onnx', 'mp3'] }
     packaging {
         // A universal download contains four CPU variants. Extract only the one in use.
@@ -46,7 +52,7 @@ android {
     }
 }
 
-tasks.named('preBuild').configure { dependsOn(copyAssets) }
+tasks.named('preBuild').configure { dependsOn(copyAssets, copyArtwork) }
 
 dependencies {
     implementation 'androidx.activity:activity-ktx:1.10.1'

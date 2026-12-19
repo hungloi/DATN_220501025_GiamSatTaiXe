@@ -15,13 +15,13 @@ class OfflineTest {
 
     @Test fun bundledModelsRunAndBlankFramesDoNotTriggerAlerts() {
         val settings = Settings(context)
-        val photo = context.assets.open("GiamSatTaiXe.png").use {
+        val photo = InstrumentationRegistry.getInstrumentation().context.assets.open("face-in-landscape.png").use {
             BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = 2 })
         }!!
         Vision(context, settings).use { engine ->
             val result = engine.analyze(photo, still = true)
             assertNull(result.warning)
-            assertNotNull("Expected a face in the project splash photo", result.bounds)
+            assertNotNull("Expected a face in the landscape test image", result.bounds)
             assertTrue(result.bounds!!.centerX() in photo.width * .25f..photo.width * .40f)
             assertTrue(result.bounds.centerY() in photo.height * .09f..photo.height * .28f)
             assertTrue(result.eyes.all { it.size >= 4 })

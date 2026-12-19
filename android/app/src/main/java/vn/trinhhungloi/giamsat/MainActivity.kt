@@ -3,7 +3,6 @@ package vn.trinhhungloi.giamsat
 import android.Manifest
 import android.content.pm.PackageManager
 import android.content.res.Configuration
-import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.media.MediaPlayer
 import android.net.Uri
@@ -84,16 +83,16 @@ class MainActivity : ComponentActivity() {
         }
         val intro = root.put(col(), MATCH, 0, 1f)
         intro.gravity = Gravity.CENTER
-        intro.setBackgroundColor(0xffe3dcf6.toInt())
+        intro.setBackgroundColor(Color.BLACK)
         intro.put(ImageView(this).apply {
             adjustViewBounds = true
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "Giám sát tài xế • Trịnh Hưng Lợi"
-            val options = BitmapFactory.Options().apply { inSampleSize = 2 }
-            assets.open("GiamSatTaiXe.png").use { setImageBitmap(BitmapFactory.decodeStream(it, null, options)) }
+            setImageResource(R.drawable.driver_icon)
         }, MATCH, minOf(dp(320), resources.displayMetrics.heightPixels / 2))
         intro.put(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             isIndeterminate = true
+            indeterminateTintList = android.content.res.ColorStateList.valueOf(0xff32deff.toInt())
         }, dp(180), dp(18))
         setContentView(root)
         monitor.warmUp()

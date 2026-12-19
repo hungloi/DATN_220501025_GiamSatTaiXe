@@ -28,8 +28,8 @@ def show_splash(application):
     progress.setTextVisible(False)
     progress.setGeometry(0, splash.height() - 4, splash.width(), 4)
     progress.setStyleSheet(
-        "QProgressBar { border: none; background: #d6cdfa; }"
-        "QProgressBar::chunk { background: #4931d6; }"
+        "QProgressBar { border: none; background: #031637; }"
+        "QProgressBar::chunk { background: #32deff; }"
     )
     splash.show()
     application.processEvents()
