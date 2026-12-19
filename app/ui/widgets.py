@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
     QSizePolicy, QVBoxLayout,
 )
 
+from app.config import ROOT
 
 INK = "#171926"
 INDIGO = "#4846ce"
@@ -32,18 +33,16 @@ PATHS = {
     "sent": "M2 11 22 2l-8 20-3-8Z M11 14 22 2",
     "close": "M4 4l16 16M20 4 4 20",
     "external": "M13 3h8v8M21 3 10 14M9 4H4v16h16v-5",
-    "logo": "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M13 2 6.5 13M21 9H9 M19 19 13 9M11 22l6-10M3 16h12M5 5l6 11",
 }
 
 
 @lru_cache(maxsize=128)
 def icon(name, color=INK):
-    fill = INDIGO if name == "logo" else "none"
-    stroke = "white" if name == "logo" else color
-    weight = 0.65 if name == "logo" else 1.55
+    if name == "logo":
+        return QIcon(str(ROOT / "windows/app.ico"))
     svg = (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        f'<path d="{PATHS[name]}" stroke="{stroke}" fill="{fill}" stroke-width="{weight}" '
+        f'<path d="{PATHS[name]}" stroke="{color}" fill="none" stroke-width="1.55" '
         'stroke-linecap="round" stroke-linejoin="round"/></svg>'
     )
     pixmap = QPixmap(96, 96)

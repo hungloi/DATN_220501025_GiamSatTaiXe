@@ -12,7 +12,6 @@ import numpy as np
 from app.alerts.telegram_notifier import TelegramNotifier
 from app.config import LABELS, MODEL_FILE
 from app.monitoring.attention_tracker import AttentionTracker
-from app.monitoring.detector import DriverDetector
 from app.monitoring.event_processor import EventProcessor
 from app.monitoring.evidence_recorder import EvidenceRecorder
 from app.monitoring.face_analysis import FaceAnalysis
@@ -28,6 +27,7 @@ class SourceWorker(Thread):
         self.store = store
         self.commands = SimpleQueue()
         self.stopping = Event()
+        self.model_ready = Event()
         self.lock = Lock()
 
         self.frame = None
@@ -49,7 +49,8 @@ class SourceWorker(Thread):
             if frame is not None or clear:
                 self.frame = frame
             self.status = status
-            self.clear_preview = clear
+            # A fast first frame may arrive before the UI polls the source change.
+            self.clear_preview = self.clear_preview or clear
             self.preview_states = states
 
     def read_preview(self):
@@ -67,14 +68,19 @@ class SourceWorker(Thread):
 
     def run(self):
         try:
+            # Load the inference backend off the UI thread.
+            from app.monitoring.detector import DriverDetector
+
             detector = DriverDetector(MODEL_FILE, self.settings)
             notifier = TelegramNotifier(
                 self.store, self.settings["telegram_for_videos"],
             )
         except Exception as error:
             LOGGER.exception("Không khởi tạo được ứng dụng")
-            self.publish(None, f"Không khởi tạo được ứng dụng: {error}", clear=True)
+            self.publish(None, f"Không nạp được mô hình nhận diện: {error}", clear=True)
             return
+        finally:
+            self.model_ready.set()
 
         source = self.settings["camera"]
         try:
@@ -155,7 +161,10 @@ class SourceWorker(Thread):
 
         try:
             if not capture.isOpened():
-                message = "Không mở được camera." if live else "Không mở được video."
+                message = (
+                    "Không mở được camera. Kiểm tra quyền truy cập hoặc đóng ứng dụng khác đang dùng camera."
+                    if live else "Không mở được video."
+                )
                 raise ValueError(message)
 
             face, face_error = self.open_face_analysis()
@@ -164,14 +173,17 @@ class SourceWorker(Thread):
             fps = fps if 1 <= fps <= 240 else 25
             start = monotonic()
             index = 0
+            states = (None, None)
             last_position = -1.0
             source_name = "Camera" if live else "Video"
 
             while not self.stopping.is_set() and self.commands.empty():
                 ok, frame = capture.read()
                 if not ok:
+                    if not live and index == 0:
+                        raise ValueError("Không đọc được khung hình nào từ video.")
                     status = "Camera đã ngắt" if live else "Đã phân tích xong video"
-                    self.publish(None, status, clear=live)
+                    self.publish(None, status, clear=live, states=(None, None) if live else states)
                     break
 
                 if live:

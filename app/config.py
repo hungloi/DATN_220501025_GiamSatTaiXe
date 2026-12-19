@@ -4,8 +4,11 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-MODEL_FILE = ROOT / "models" / "yolo11n" / "best.pt"
-APP_DIR = Path(sys.executable).parent if getattr(sys, "frozen", False) else ROOT
+FROZEN = getattr(sys, "frozen", False)
+MODEL_FILE = ROOT / "models" / "yolo11n" / ("best.onnx" if FROZEN else "best.pt")
+# A one-file build unpacks to a temporary directory. Only read resources there.
+APP_DIR = (Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "GiamSatTaiXe_TrinhHungLoi"
+           if FROZEN else ROOT)
 RUNTIME = APP_DIR / "runtime"
 
 LABELS = {
@@ -24,17 +27,30 @@ LABELS = {
 }
 
 
-def load_settings():
-    path = APP_DIR / "config" / "monitoring.json"
+def initialize_user_config():
+    if not FROZEN:
+        return
+    directory = APP_DIR / "config"
+    directory.mkdir(parents=True, exist_ok=True)
+    for name in ("monitoring.json", "telegram.env.example"):
+        source = ROOT / "config" / name
+        try:
+            with (directory / name).open("xb") as output:
+                output.write(source.read_bytes())
+        except FileExistsError:
+            pass
+
+
+def load_settings(directory=APP_DIR):
+    path = directory / "config" / "monitoring.json"
     settings = json.loads(path.read_text(encoding="utf-8-sig"))
 
-    if getattr(sys, "frozen", False) and str(settings["device"]) == "0":
-        import torch
-
-        if not torch.cuda.is_available():
-            settings["device"] = "cpu"
-
-    if settings["image_size"] <= 0 or settings["image_size"] % 32:
+    if not isinstance(settings, dict):
+        raise ValueError("Cấu hình giám sát phải là một đối tượng JSON.")
+    if FROZEN:
+        defaults = json.loads((ROOT / "config/monitoring.json").read_text(encoding="utf-8-sig"))
+        settings = {**defaults, **settings}
+    if not isinstance(settings["image_size"], int) or settings["image_size"] <= 0 or settings["image_size"] % 32:
         raise ValueError("image_size phải là số dương chia hết cho 32.")
     for key in ("confidence", "iou"):
         if not 0 < settings[key] <= 1:

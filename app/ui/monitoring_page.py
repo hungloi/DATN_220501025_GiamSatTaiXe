@@ -200,6 +200,8 @@ class MonitoringPage(QWidget):
             self.duration.setText("00:00:00")
             self.preview.message = status
             self.preview.set_image(QImage())
+        if status.startswith("Đã phân tích xong"):
+            self.fps.clear()
         if frame is None and not clear:
             return
 
@@ -221,7 +223,7 @@ class MonitoringPage(QWidget):
         self.duration.setText(f"{elapsed // 3600:02}:{elapsed // 60 % 60:02}:{elapsed % 60:02}")
         self.stamp.setText(datetime.now().strftime("%d/%m/%Y     %H:%M:%S"))
         self.frame_times.append(now)
-        if now > self.frame_times[0]:
+        if now > self.frame_times[0] and not status.startswith("Đã phân tích xong"):
             rate = (len(self.frame_times) - 1) / (now - self.frame_times[0])
             self.fps.setText(f"{rate:.0f} FPS")
         height, width = frame.shape[:2]
@@ -234,14 +236,17 @@ class MonitoringPage(QWidget):
         error = status.startswith(("Lỗi", "Không", "Camera đã ngắt"))
         if live:
             self.source = "Webcam"
+            self.return_camera.hide()
         elif status.startswith("Ảnh"):
             self.source = "Ảnh"
-        elif status.startswith("Video"):
+            self.return_camera.show()
+        elif status.startswith(("Video", "Đã phân tích xong")):
             self.source = "Video"
+            self.return_camera.show()
         color = "#35ce85" if live else "#787b90"
         if error:
             color = "#e04d4d"
-            self.return_camera.show()
+            self.return_camera.setVisible(not status.startswith("Không nạp được mô hình"))
         elif "Thiếu sáng" in status or "Chưa bật" in status:
             color = "#ed9528"
         self.status.setToolTip(status)

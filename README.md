@@ -5,30 +5,41 @@ Trịnh Hưng Lợi · MSSV 220501025
 
 Ứng dụng Desktop viết bằng Python và PySide6. YOLO11n nhận diện hành vi từ webcam, video và ảnh. MediaPipe Face Mesh theo dõi mắt, miệng và hướng đầu để phát hiện nhắm mắt kéo dài, ngáp và quay đầu.
 
-## Mở bản Windows đã đóng gói
+## Tải ứng dụng cho Windows 64 bit
 
-1. Tải cả hai tệp `GiamSatTaiXe_TrinhHungLoi-Windows-1.zip` và `GiamSatTaiXe_TrinhHungLoi-Windows-2.zip` trong [GitHub Releases](https://github.com/hungloi/DATN_220501025_GiamSatTaiXe/releases/latest).
-2. Giải nén lần lượt hai tệp vào **cùng một thư mục đích**, ví dụ `D:\UngDung`. Khi Windows hỏi, chọn gộp thư mục. Cả hai gói đều cần thiết, kể cả khi dùng CPU.
-3. Mở `D:\UngDung\GiamSatTaiXe_TrinhHungLoi` và nhấp đúp `GiamSatTaiXe_TrinhHungLoi.exe`. Ứng dụng tự mở webcam và không cần cài Python.
+**[Tải GiamSatTaiXe_TrinhHungLoi.exe](https://github.com/hungloi/DATN_220501025_GiamSatTaiXe/releases/latest/download/GiamSatTaiXe_TrinhHungLoi.exe)** · [Xem bản phát hành](https://github.com/hungloi/DATN_220501025_GiamSatTaiXe/releases/latest)
 
-Khi chuyển máy, chép nguyên thư mục gồm cả `_internal` và `config` vào vị trí có quyền ghi.
+Tải một tệp EXE và nhấp đúp để mở. Không cần giải nén thủ công, cài Python hoặc CUDA. Ứng dụng tự mở webcam sau màn hình chào. Lần khởi động đầu tiên có thể mất vài giây để nạp thư viện.
 
-Bản EXE dùng `config\monitoring.json` và lưu lịch sử trong `runtime` cạnh file EXE. Nếu GPU số 0 được chọn nhưng CUDA không khả dụng, bản này chuyển sang CPU. Telegram chỉ gửi khi có thông tin bot trong môi trường hoặc trong `config\telegram.env` của bản EXE.
+Từ v1.1.0, bản EXE chạy mô hình YOLO11n đã chuyển sang ONNX. Ứng dụng ưu tiên DirectML trên GPU, tự chuyển sang CPU nếu không khởi tạo được GPU hoặc gặp lỗi khi xử lý khung hình. Bản chạy từ mã nguồn vẫn dùng trọng số `best.pt` và PyTorch.
 
-Khi chia sẻ, bỏ thư mục `runtime` và tệp `config\telegram.env` để giữ riêng ảnh, video, lịch sử và thông tin bot.
+### Dữ liệu và cấu hình của bản EXE
 
-Để đóng gói lại trên Windows sau khi cài các thư viện ở phần dưới, chạy các lệnh sau từ thư mục dự án. Chọn thư mục đầu ra mới nếu đã có bản chứa dữ liệu cần giữ.
+Nhấn **Windows + R**, nhập `%LOCALAPPDATA%\GiamSatTaiXe_TrinhHungLoi` rồi nhấn Enter. Thư mục được tạo khi mở ứng dụng lần đầu.
+
+- `config\monitoring.json` lưu thiết bị, camera và các ngưỡng. Đặt `"device": "cpu"` để dùng CPU.
+- `config\telegram.env.example` là tệp mẫu. Nếu muốn bật Telegram, sao chép thành `telegram.env`, điền thông tin bot và khởi động lại.
+- `runtime` chứa lịch sử, ảnh, clip và nhật ký khởi động. Chỉ chia sẻ EXE để giữ riêng dữ liệu này.
+
+Nếu nâng cấp từ v1.0.0, chỉ cần tải EXE mới. Không cần ghép hai gói ZIP cũ. Lịch sử cũ vẫn nằm cạnh EXE cũ. Muốn chuyển lịch sử sang máy mới hoặc bản mới, đóng ứng dụng rồi sao chép toàn bộ thư mục `runtime` vào thư mục dữ liệu đích khi chưa có lịch sử tại đó. Sao lưu trước nếu đã có dữ liệu.
+
+### Đóng gói lại cho Windows
+
+Từ thư mục gốc của dự án, dùng Python 3.11 64 bit và chạy các lệnh sau.
 
 ```cmd
-.venv\Scripts\python.exe -m pip install pyinstaller==6.22.3
-.venv\Scripts\python.exe -m PyInstaller GiamSatTaiXe_TrinhHungLoi.spec
+py -3.11 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r windows\requirements-build.txt
+.venv\Scripts\python.exe windows\package_release.py
 ```
 
-Bản chạy nằm trong `dist\GiamSatTaiXe_TrinhHungLoi`. Để tạo hai gói ZIP từ bản PyTorch CUDA 11.8 ở dưới, chạy `.venv\Scripts\python.exe windows\package_release.py`.
+Lệnh cuối xuất ONNX từ `models\yolo11n\best.pt`, tạo icon từ `windows\app.svg`, đóng gói `dist\GiamSatTaiXe_TrinhHungLoi.exe` rồi chạy kiểm tra tự động.
 
-Tham số `--self-test` kiểm tra mô hình, Face Mesh, giao diện và cơ sở dữ liệu tạm mà không bật webcam. Xem kết quả trong `runtime\self-test.log` cạnh file EXE.
+Để kiểm tra lại mà không bật webcam, chạy `dist\GiamSatTaiXe_TrinhHungLoi.exe --self-test`. Nhật ký nằm ở `self-test.log` trong thư mục chạy lệnh.
 
-## Cài đặt
+Ảnh chào mặc định `assets\GiamSatTaiXe.png` được nhúng trong EXE. Có thể tùy chỉnh bằng cách đặt ảnh khác cùng tên trong thư mục `assets` dưới thư mục dữ liệu của bản EXE.
+
+## Cài đặt để chạy từ mã nguồn
 
 Dùng Python 3.11 hoặc 3.12 bản 64 bit trên Windows. Đặt trọng số tại `models/yolo11n/best.pt`. Mở CMD trong thư mục dự án và chạy từng dòng.
 
@@ -39,7 +50,7 @@ py -3.11 -m venv .venv
 
 Nếu dùng Python 3.12, thay `-3.11` bằng `-3.12`.
 
-## Chạy ứng dụng bằng GPU NVIDIA
+## Chạy mã nguồn bằng GPU NVIDIA
 
 ### 1. Kiểm tra driver và cài PyTorch CUDA
 

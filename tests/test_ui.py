@@ -1,14 +1,17 @@
 import os
 import unittest
 from datetime import date, timedelta
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QTimer, Qt
+from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import QApplication
 
+from app.__main__ import show_splash
 from app.config import load_settings
 from app.storage.event_store import EventStore
 from app.ui.event_detail_dialog import EventDetailDialog
@@ -43,7 +46,28 @@ class InterfaceTests(unittest.TestCase):
         self.window.show()
         self.addCleanup(self.window.deleteLater)
         self.addCleanup(self.window.close)
+        self.addCleanup(self.window.data_timer.stop)
+        self.addCleanup(self.window.preview_timer.stop)
         self.app.processEvents()
+
+    def test_window_icon_has_small_and_large_sizes(self):
+        sizes = {s.width() for s in self.window.windowIcon().availableSizes()}
+        self.assertTrue({16, 32, 48, 256}.issubset(sizes))
+
+    def test_optional_splash_preserves_aspect_ratio(self):
+        with TemporaryDirectory() as folder, patch("app.__main__.APP_DIR", Path(folder)), \
+                patch("app.__main__.ROOT", Path(folder)):
+            self.assertIsNone(show_splash(self.app))
+            assets = Path(folder) / "assets"
+            assets.mkdir()
+            sample = QPixmap(900, 450)
+            sample.fill(Qt.white)
+            self.assertTrue(sample.save(str(assets / "GiamSatTaiXe.png")))
+            splash = show_splash(self.app)
+            self.assertTrue(splash.isVisible())
+            self.assertAlmostEqual(splash.width() / splash.height(), 2, places=1)
+            splash.finish(self.window)
+            self.assertFalse(splash.isVisible())
 
     def test_pagination_filters_and_reset(self):
         self.window.tabs.button(2).click()

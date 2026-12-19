@@ -166,6 +166,8 @@ class EventDetailDialog(QDialog):
         self.seek.setAccessibleName("Tua clip")
         self.seek.setRange(0, 0)
         self.seek.sliderMoved.connect(self.player.setPosition)
+        self.seek.sliderReleased.connect(lambda: self.player.setPosition(self.seek.value()))
+        self.seek.actionTriggered.connect(self.seek_action)
         self.player.durationChanged.connect(self.seek.setMaximum)
         self.player.positionChanged.connect(self.update_time)
         self.view.body.insertWidget(1, self.seek)
@@ -254,6 +256,10 @@ class EventDetailDialog(QDialog):
         if not self.seek.isSliderDown():
             self.seek.setValue(ms)
         self.time.setText(f"{time_code(ms)} / {time_code(self.player.duration())}")
+
+    def seek_action(self, _action):
+        if not self.seek.isSliderDown():
+            self.player.setPosition(self.seek.sliderPosition())
 
     def on_frame(self, frame):
         if self.video_active and frame.isValid():

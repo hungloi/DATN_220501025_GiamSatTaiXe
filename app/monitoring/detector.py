@@ -1,7 +1,8 @@
+from pathlib import Path
+
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
-from ultralytics import YOLO
 
 from app.config import LABELS
 from app.monitoring.detection_filter import (
@@ -11,12 +12,32 @@ from app.monitoring.detection_filter import (
 
 class DriverDetector:
     def __init__(self, weights, settings):
-        self.model = YOLO(str(weights))
         self.settings = settings
+        self.portable = Path(weights).suffix.lower() == ".onnx"
+        if self.portable:
+            from app.monitoring.onnx_detector import OnnxDetector
+            self.model = OnnxDetector(weights, settings)
+        else:
+            from ultralytics import YOLO
+            self.model = YOLO(str(weights))
         try:
             self.font = ImageFont.truetype("segoeui.ttf", 16)
         except OSError:
             self.font = ImageFont.load_default(size=16)
+
+    def detect(self, canvas):
+        if self.portable:
+            return self.model.predict(canvas)
+        result = self.model.predict(
+            canvas, imgsz=self.settings["image_size"], conf=self.settings["confidence"],
+            iou=self.settings["iou"], device=self.settings["device"], verbose=False,
+        )[0]
+        if result.boxes is None or not len(result.boxes):
+            return []
+        boxes = result.boxes.cpu()
+        return [(result.names[int(cls)], score, raw) for cls, score, raw in zip(
+            boxes.cls.tolist(), boxes.conf.tolist(), boxes.xyxy.tolist(),
+        )]
 
     def predict(self, frame, monitor=False, face_overlay=False):
         size = self.settings["image_size"]
@@ -31,19 +52,8 @@ class DriverDetector:
         canvas[top:top + resized_height, left:left + resized_width] = cv2.resize(
             frame, (resized_width, resized_height),
         )
-        result = self.model.predict(
-            canvas, imgsz=size, conf=self.settings["confidence"], iou=self.settings["iou"],
-            device=self.settings["device"], verbose=False,
-        )[0]
-        if result.boxes is None or not len(result.boxes):
-            return {}, frame
-
-        boxes = result.boxes.cpu()
         detections = []
-        for class_id, score, raw in zip(
-            boxes.cls.tolist(), boxes.conf.tolist(), boxes.xyxy.tolist(),
-        ):
-            kind = result.names[int(class_id)]
+        for kind, score, raw in self.detect(canvas):
             if kind == "SafeDriving":
                 continue
             bounds = restore_bounds(

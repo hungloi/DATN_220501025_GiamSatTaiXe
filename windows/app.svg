@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 674 674" width="674" height="674">
+  <defs>
+    <linearGradient id="violet" x1="0" y1="0" x2=".85" y2="1">
+      <stop stop-color="#784aff"/>
+      <stop offset=".37" stop-color="#462ad8"/>
+      <stop offset=".72" stop-color="#3420be"/>
+      <stop offset="1" stop-color="#2713aa"/>
+    </linearGradient>
+  </defs>
+  <rect width="674" height="674" rx="150" fill="url(#violet)"/>
+  <g fill="#fff">
+    <path fill-rule="evenodd" d="M40 350 Q337 -8 634 350 Q337 707 40 350Z
+      M190 350 A147 147 0 1 0 484 350 A147 147 0 1 0 190 350Z"/>
+    <path d="M209 438 Q279 371 331 342 Q280 386 228 458Z
+      M465 438 Q395 371 343 342 Q394 386 446 458Z"/>
+    <path d="M336 342h2l2 9h-6Z M334 357h6l2 13h-10Z
+      M331 381h12l3 22h-18Z M325 423h24l7 41h-38Z"/>
+  </g>
+</svg>
