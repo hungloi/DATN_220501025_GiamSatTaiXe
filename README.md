@@ -3,7 +3,13 @@
 Hệ thống giám sát và cảnh báo các hành vi không an toàn của tài xế
 Trịnh Hưng Lợi · MSSV 220501025
 
-Ứng dụng Desktop viết bằng Python và PySide6. YOLO11n nhận diện hành vi từ webcam, video và ảnh. MediaPipe Face Mesh theo dõi mắt, miệng và hướng đầu để phát hiện nhắm mắt kéo dài, ngáp và quay đầu.
+Ứng dụng dùng YOLO11n để nhận diện hành vi từ camera, video và ảnh. Bản Windows dùng Python, PySide6 và MediaPipe Face Mesh. Bản Android dùng Kotlin, CameraX, ML Kit và ONNX Runtime.
+
+## Tải ứng dụng cho Android 7.0 trở lên
+
+**[Tải GiamSatTaiXe_TrinhHungLoi.apk · 74 MB](https://github.com/hungloi/DATN_220501025_GiamSatTaiXe/releases/download/android-v1.0.0-beta.1/GiamSatTaiXe_TrinhHungLoi.apk)** · [Hướng dẫn sử dụng](android/README.md)
+
+Bản thử nghiệm 1.0.0 Beta 1 dùng chung một APK cho ARM và x86, cả 32-bit lẫn 64-bit. Mở tệp trên điện thoại để cài và cấp quyền camera khi ứng dụng hỏi. Thử khi xe đang đỗ. Bản này đã được kiểm tra trên máy ảo Android 7 và 15, chưa được kiểm chứng trên mọi thiết bị thực.
 
 ## Tải ứng dụng cho Windows 64 bit
 

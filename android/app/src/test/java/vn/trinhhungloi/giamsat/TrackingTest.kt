@@ -1,0 +1,63 @@
+package vn.trinhhungloi.giamsat
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class TrackingTest {
+    private val tracker = Tracker(Limits(
+        Behavior.entries.associateWith { if (it == Behavior.RepeatedHeadTurns) 0L else 2000L },
+        1200, 30.0, 25.0, 20.0, 16.0, 10000, 3
+    ))
+    private val sleepy = Observation(Head(true, false, 0f, 0f), emptySet())
+    private val missing = Observation(null, emptySet())
+
+    @Test fun slowFramesConfirmOnce() {
+        assertTrue(tracker.update(sleepy, 0).confirmed.isEmpty())
+        assertTrue(tracker.update(sleepy, 1050).confirmed.isEmpty())
+        assertEquals(Behavior.EyesClosed, tracker.update(sleepy, 2150).confirmed.single().kind)
+        assertTrue(tracker.update(sleepy, 3000).confirmed.isEmpty())
+    }
+    @Test fun interruptedSignalsAndMissingFramesDoNotConfirm() {
+        tracker.update(sleepy, 0)
+        tracker.update(sleepy, 800)
+        tracker.update(missing, 1000)
+        assertTrue(tracker.update(sleepy, 2000).confirmed.isEmpty())
+        tracker.update(sleepy, 2900)
+        assertTrue(tracker.update(sleepy, 4400).confirmed.isEmpty())
+    }
+    @Test fun sourceChangeResetsState() {
+        tracker.update(sleepy, 0)
+        tracker.update(sleepy, 1050)
+        tracker.reset()
+        assertTrue(tracker.update(sleepy, 2100).confirmed.isEmpty())
+    }
+    @Test fun repeatedTurnsNeedBothDirections() {
+        val events = listOf(0f, 35f, 0f, 38f, 0f, 40f, -35f).flatMapIndexed { index, turn ->
+            tracker.update(Observation(Head(false, false, turn, 0f), emptySet()), index * 400L).confirmed
+        }
+        assertEquals(Behavior.RepeatedHeadTurns, events.single().kind)
+    }
+    @Test fun singleImageCannotConfirmDuration() {
+        assertTrue(tracker.update(Observation(null, setOf(Behavior.PhoneUse)), 0).confirmed.isEmpty())
+    }
+    @Test fun distractionNeedsHeadEvidence() {
+        val signal = setOf(Behavior.Distracted)
+        assertTrue(tracker.update(Observation(null, signal), 10).signals.isEmpty())
+        assertEquals(signal, tracker.update(Observation(Head(false, false, 22f, 0f), signal), 40).signals)
+    }
+    @Test fun decodeLetterboxAndSuppressDuplicates() {
+        val raw = arrayOf(floatArrayOf(160f, 162f, 100f), floatArrayOf(160f, 161f, 90f),
+            floatArrayOf(40f, 40f, 20f), floatArrayOf(20f, 20f, 10f),
+            floatArrayOf(.95f, .86f, .42f), floatArrayOf(.01f, .01f, .01f))
+        val labels = listOf("PhoneUse", "Smoking")
+        val p = decode(raw, labels, 640, 320, 320, floatArrayOf(.5f, .45f), .45f).single()
+        assertEquals(Box("PhoneUse", .95f, 280f, 140f, 360f, 180f), p)
+        val q = decode(raw, labels, 320, 640, 320, floatArrayOf(.5f, .45f), .45f).single()
+        assertEquals(120f, q.l)
+        assertEquals(300f, q.t)
+    }
+    @Test fun rejectSpuriousFullFramePhoneBox() {
+        assertTrue(Box("PhoneUse", .98f, 0f, 0f, 640f, 460f).invalidPhone(640, 480))
+        assertFalse(Box("Seatbelt", .98f, 0f, 0f, 640f, 460f).invalidPhone(640, 480))
+    }
+}
