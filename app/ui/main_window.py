@@ -44,7 +44,8 @@ class MainWindow(QMainWindow):
 
         self.preview_timer = QTimer(self)
         self.preview_timer.timeout.connect(self.monitor.refresh_frame)
-        self.preview_timer.start(40)
+        self.preview_timer.setTimerType(Qt.PreciseTimer)
+        self.preview_timer.start(10)
         self.data_timer = QTimer(self)
         self.data_timer.timeout.connect(self.refresh_data)
         self.data_timer.start(1000)

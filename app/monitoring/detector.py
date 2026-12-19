@@ -39,7 +39,7 @@ class DriverDetector:
             boxes.cls.tolist(), boxes.conf.tolist(), boxes.xyxy.tolist(),
         )]
 
-    def predict(self, frame, monitor=False, face_overlay=False):
+    def detections(self, frame, monitor):
         size = self.settings["image_size"]
         height, width = frame.shape[:2]
         scale = min(size / width, size / height)
@@ -65,7 +65,13 @@ class DriverDetector:
                 continue
             detections.append(Detection(kind, score, bounds))
 
-        selected = suppress_overlaps(detections, self.settings["iou"])
+        return suppress_overlaps(detections, self.settings["iou"])
+
+    def predict(self, frame, monitor=False, face_overlay=False):
+        return self.render(frame, self.detections(frame, monitor), face_overlay)
+
+    def render(self, frame, selected, face_overlay):
+        height, width = frame.shape[:2]
         if not selected:
             return {}, frame
 

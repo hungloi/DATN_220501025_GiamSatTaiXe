@@ -344,7 +344,9 @@ class MainActivity : ComponentActivity() {
         if (live) front = r.mirror
         val secs = r.elapsed / 1000
         val duration = String.format(Locale.ROOT, "%02d:%02d", secs / 60, secs % 60)
-        metrics.text = if (live) "$duration   ·   ${r.fps.toInt()} FPS" else if (r.source == "Ảnh") "Ảnh" else duration
+        fun rate(f: Float) = if (f > 0) kotlin.math.round(f).toInt().toString() else "–"
+        metrics.text = if (live) "$duration  ·  Cam ${rate(r.cameraFps)} FPS  ·  Mặt ${rate(r.fps)}/s"
+            else if (r.source == "Ảnh") "Ảnh" else duration
         val signal = r.state.signals.firstOrNull()
         val head = r.marks.observation.head
         status.text = when {

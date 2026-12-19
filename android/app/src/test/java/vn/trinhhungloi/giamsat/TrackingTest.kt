@@ -4,6 +4,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TrackingTest {
+    @Test fun measuredRateCountsOnlyDeliveredFrames() {
+        for (hz in listOf(7, 15, 30)) {
+            val meter = FrameRate()
+            assertEquals(0f, meter.tick(0), .01f)
+            for (i in 1 until hz) meter.tick(i * 1000L / hz)
+            assertEquals(hz.toFloat(), meter.tick(1000), .01f)
+        }
+    }
+
     private val tracker = Tracker(Limits(
         Behavior.entries.associateWith { if (it == Behavior.RepeatedHeadTurns) 0L else 2000L },
         1200, 30.0, 25.0, 20.0, 16.0, 10000, 3

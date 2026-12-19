@@ -18,6 +18,9 @@ import org.json.JSONObject
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import android.os.SystemClock
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
@@ -209,7 +212,61 @@ internal class Vision(context: Context, private val settings: Settings) : AutoCl
         return null
     }
 
-    fun analyze(image: Bitmap, still: Boolean = false): Marks {
+    private data class Detection(val taken: Long, val boxes: List<Box>, val valid: Boolean)
+    private val objects = Executors.newSingleThreadExecutor()
+    private var pending: Future<Detection>? = null
+    private var latest: Detection? = null
+    private var usable = false
+    private var width = 0
+    private var height = 0
+
+    fun resetLive() {
+        usable = false
+        latest = null
+    }
+
+    private fun detect(image: Bitmap, taken: Long): Detection {
+        return try {
+            val result = yolo?.predict(image)
+            if (SystemClock.elapsedRealtime() - taken > 240) yolo?.shrink()
+            Detection(taken, result.orEmpty(), result != null)
+        } catch (e: Exception) {
+            Log.w("Driver", "YOLO detection", e)
+            yolo?.shrink()
+            Detection(taken, emptyList(), false)
+        }
+    }
+
+    private fun objectsFor(image: Bitmap, live: Boolean): Detection {
+        if (!live) {
+            // Still images and recorded video must use the result for this exact frame.
+            return objects.submit<Detection> { detect(image, SystemClock.elapsedRealtime()) }.get()
+        }
+        if (image.width != width || image.height != height) {
+            resetLive()
+            width = image.width
+            height = image.height
+        }
+        val now = SystemClock.elapsedRealtime()
+        pending?.let {
+            if (it.isDone) {
+                if (usable) latest = it.get()
+                pending = null
+            }
+        }
+        if (pending == null && yolo != null) {
+            // The analyzer recycles its input. Only one private copy can be in flight.
+            val copy = image.copy(Bitmap.Config.ARGB_8888, false)
+            usable = true
+            pending = objects.submit<Detection> {
+                try { detect(copy, now) } finally { copy.recycle() }
+            }
+        }
+        val result = latest ?: return Detection(now, emptyList(), yolo != null)
+        return if (now - result.taken <= 350) result else Detection(now, emptyList(), false)
+    }
+
+    fun analyze(image: Bitmap, still: Boolean = false, live: Boolean = false): Marks {
         var faceOk = detector != null
         val located = try {
             locate(image, still)
@@ -238,21 +295,14 @@ internal class Vision(context: Context, private val settings: Settings) : AutoCl
         }
         // A phone on an empty seat is not evidence of a driver's behaviour.
         // Avoid spending CPU on object detection until a face is in view.
+        if (head == null) resetLive()
         if (head == null && faceOk) {
             return Marks(image.width, image.height, null, emptyList(), emptyList(), emptyList(),
                 Observation(null, emptySet()), if (yolo == null) "Chưa chạy được YOLO" else null)
         }
-        var yoloOk = yolo != null
-        val start = android.os.SystemClock.elapsedRealtime()
-        val boxes = try {
-            yolo?.predict(image).orEmpty()
-        } catch (e: Exception) {
-            Log.w("Driver", "YOLO detection", e)
-            yoloOk = false
-            yolo?.shrink()
-            emptyList()
-        }
-        if (android.os.SystemClock.elapsedRealtime() - start > 260) yolo?.shrink()
+        val result = objectsFor(image, live)
+        val boxes = result.boxes
+        val yoloOk = result.valid
         val actions = if (head == null) emptySet() else
             boxes.mapNotNull { b -> Behavior.entries.find { it.name == b.label } }.toSet()
         val warning = when {
@@ -268,6 +318,10 @@ internal class Vision(context: Context, private val settings: Settings) : AutoCl
 
     override fun close() {
         detector?.close()
-        yolo?.close()
+        try {
+            objects.submit { yolo?.close() }.get()
+        } finally {
+            objects.shutdown()
+        }
     }
 }

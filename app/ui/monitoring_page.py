@@ -225,7 +225,9 @@ class MonitoringPage(QWidget):
         self.frame_times.append(now)
         if now > self.frame_times[0] and not status.startswith("Đã phân tích xong"):
             rate = (len(self.frame_times) - 1) / (now - self.frame_times[0])
-            self.fps.setText(f"{rate:.0f} FPS")
+            yolo = getattr(self.worker, "yolo_fps", 0.0)
+            detail = f"  ·  YOLO {yolo:.0f}/s" if isinstance(yolo, float) and yolo > 0 else ""
+            self.fps.setText(f"{rate:.0f} FPS{detail}")
         height, width = frame.shape[:2]
         self.preview.set_image(QImage(
             frame.data, width, height, frame.strides[0], QImage.Format_BGR888,

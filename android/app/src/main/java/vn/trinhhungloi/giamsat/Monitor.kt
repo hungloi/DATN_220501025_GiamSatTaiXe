@@ -3,6 +3,9 @@ package vn.trinhhungloi.giamsat
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
+import android.hardware.camera2.CameraCaptureSession
+import android.hardware.camera2.CaptureRequest
+import android.hardware.camera2.TotalCaptureResult
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
@@ -12,6 +15,8 @@ import android.util.Size
 import android.view.Surface
 import androidx.activity.ComponentActivity
 import androidx.camera.core.CameraSelector
+import androidx.camera.camera2.interop.Camera2Interop
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.CameraState
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
@@ -27,7 +32,7 @@ import java.util.concurrent.Executors
 internal data class Reading(
     val marks: Marks, val picture: Bitmap?, val mirror: Boolean, val source: String,
     val state: State, val elapsed: Long, val fps: Float, val eventSaved: Boolean,
-    val saveError: Boolean, val finished: Boolean
+    val saveError: Boolean, val finished: Boolean, val cameraFps: Float
 )
 
 internal class Monitor(
@@ -46,7 +51,8 @@ internal class Monitor(
     @Volatile private var generation = 0
     private var since = 0L
     private var lastFrame = 0L
-    private var fps = 0f
+    private var analysisRate = FrameRate()
+    @Volatile private var cameraFps = 0f
 
     private fun load() = vision ?: Vision(context, settings).also { vision = it }
 
@@ -56,15 +62,17 @@ internal class Monitor(
 
     fun stop() {
         ++generation
+        cameraFps = 0f
         cameraState?.removeObservers(owner)
         cameraState = null
         camera?.unbindAll()
         worker.execute {
             tracker.reset()
             replay.reset()
+            vision?.resetLive()
             since = 0
             lastFrame = 0
-            fps = 0f
+            analysisRate = FrameRate()
         }
     }
 
@@ -78,6 +86,7 @@ internal class Monitor(
         }
     }
 
+    @androidx.annotation.OptIn(ExperimentalCamera2Interop::class)
     fun start(view: PreviewView, front: Boolean) {
         stop()
         val id = generation
@@ -94,7 +103,19 @@ internal class Monitor(
                 val res = ResolutionSelector.Builder().setResolutionStrategy(ResolutionStrategy(
                     Size(640, 480), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)).build()
                 val rotation = view.display?.rotation ?: Surface.ROTATION_0
-                val preview = Preview.Builder().setTargetRotation(rotation).setResolutionSelector(res).build()
+                val builder = Preview.Builder().setTargetRotation(rotation).setResolutionSelector(res)
+                val info = selector.filter(provider.availableCameraInfos).first()
+                val target = info.supportedFrameRateRanges.filter { it.upper == 30 }
+                    .maxByOrNull { it.lower }
+                if (target != null) builder.setTargetFrameRate(target)
+                Camera2Interop.Extender(builder).setSessionCaptureCallback(object : CameraCaptureSession.CaptureCallback() {
+                    private val rate = FrameRate()
+                    override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest,
+                                                    result: TotalCaptureResult) {
+                        if (id == generation) cameraFps = rate.tick(SystemClock.elapsedRealtime())
+                    }
+                })
+                val preview = builder.build()
                 preview.setSurfaceProvider(view.surfaceProvider)
                 val scan = ImageAnalysis.Builder().setTargetRotation(rotation).setResolutionSelector(res)
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
@@ -113,7 +134,7 @@ internal class Monitor(
     private fun handleCamera(proxy: ImageProxy, id: Int, mirror: Boolean) {
         try {
             val now = SystemClock.elapsedRealtime()
-            if (id != generation || now - lastFrame < (if (settings.lowMemory) 140 else 75)) return
+            if (id != generation) return
             val original = proxy.toBitmap()
             val angle = proxy.imageInfo.rotationDegrees.toFloat()
             val frame = if (angle == 0f) original else Bitmap.createBitmap(original, 0, 0,
@@ -133,13 +154,10 @@ internal class Monitor(
 
     private fun analyze(frame: Bitmap, id: Int, source: String, mirror: Boolean, time: Long,
                         file: Boolean = false, photo: Boolean = false, finished: Boolean = false) {
-        val marks = load().analyze(frame, still = photo)
+        val marks = load().analyze(frame, still = photo, live = !file)
         if (generation != id) return
         if (since == 0L && !file) since = time
-        if (lastFrame > 0 && time > lastFrame) {
-            val rate = 1000f / (time - lastFrame)
-            fps = if (fps == 0f) rate else .72f * fps + .28f * rate
-        }
+        val fps = analysisRate.tick(SystemClock.elapsedRealtime())
         lastFrame = time
         val state = tracker.update(marks.observation, time)
         var saved = false
@@ -158,7 +176,7 @@ internal class Monitor(
             }
         }
         val reading = Reading(marks, if (file) frame else null, mirror, source, state, time - since,
-            fps, saved, failed, finished || photo)
+            fps, saved, failed, finished || photo, cameraFps)
         ui.execute { if (generation == id) result(reading) }
     }
 

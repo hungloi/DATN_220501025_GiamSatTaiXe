@@ -9,9 +9,43 @@ import numpy as np
 from app import config
 from app.monitoring.onnx_detector import CPU, GPU, OnnxDetector, decode_predictions
 from app.monitoring.source_worker import SourceWorker
+from app.monitoring.live_detector import LiveDetector
+from concurrent.futures import Future
 
 
 class PortableTests(unittest.TestCase):
+    def test_live_yolo_is_bounded_and_results_expire(self):
+        detector = Mock()
+        detector.render.side_effect = lambda frame, boxes, overlay: boxes
+        live = LiveDetector(detector)
+        self.addCleanup(live.close)
+        frame = np.zeros((16, 16, 3), np.uint8)
+        job, next_job = Future(), Future()
+        with patch.object(live.pool, "submit", side_effect=[job, next_job]) as submit, \
+                patch("app.monitoring.live_detector.monotonic") as clock:
+            clock.return_value = 0
+            for _ in range(20):
+                self.assertEqual(live.predict(frame), [])
+            self.assertEqual(submit.call_count, 1)
+            job.set_result(["PhoneUse"])
+            clock.return_value = .1
+            self.assertEqual(live.predict(frame), ["PhoneUse"])
+            clock.return_value = .4
+            self.assertEqual(live.predict(frame), [])
+
+    def test_live_reset_discards_pending_work(self):
+        detector = Mock()
+        detector.render.side_effect = lambda frame, boxes, overlay: boxes
+        live = LiveDetector(detector)
+        self.addCleanup(live.close)
+        job = Future()
+        frame = np.zeros((16, 16, 3), np.uint8)
+        with patch.object(live.pool, "submit", side_effect=[job, Future()]):
+            live.predict(frame)
+            live.reset()
+            job.set_result(["PhoneUse"])
+            self.assertEqual(live.predict(frame), [])
+
     def test_new_config_is_created_without_overwriting_user_changes(self):
         with TemporaryDirectory() as temp, patch.object(config, "APP_DIR", Path(temp)), \
                 patch.object(config, "FROZEN", True):

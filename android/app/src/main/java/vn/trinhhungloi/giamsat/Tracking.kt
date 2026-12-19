@@ -4,6 +4,22 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
+internal class FrameRate {
+    private var start = -1L
+    private var count = 0
+    private var fps = 0f
+
+    fun tick(ms: Long): Float {
+        if (start < 0 || ms < start) start = ms
+        else if (++count > 0 && ms - start >= 1000) {
+            fps = count * 1000f / (ms - start)
+            count = 0
+            start = ms
+        }
+        return fps
+    }
+}
+
 internal enum class Behavior(val title: String) {
     EyesClosed("Nhắm mắt kéo dài"), Yawning("Ngáp"), HeadTurn("Quay hoặc cúi đầu kéo dài"),
     RepeatedHeadTurns("Quay đầu qua lại"), PhoneUse("Dùng điện thoại"), Smoking("Hút thuốc"),

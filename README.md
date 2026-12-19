@@ -7,13 +7,17 @@ Trịnh Hưng Lợi · MSSV 220501025
 
 ## Tải ứng dụng cho Android 7.0 trở lên
 
-**[Tải GiamSatTaiXe_TrinhHungLoi.apk · Android Beta 2](https://github.com/hungloi/DATN_220501025_GiamSatTaiXe/releases/download/android-v1.0.0-beta.2/GiamSatTaiXe_TrinhHungLoi.apk)** · [Hướng dẫn sử dụng](android/README.md)
+**[Tải GiamSatTaiXe_TrinhHungLoi.apk · Android Beta 3](https://github.com/hungloi/DATN_220501025_GiamSatTaiXe/releases/download/android-v1.0.0-beta.3/GiamSatTaiXe_TrinhHungLoi.apk)** · [Hướng dẫn sử dụng](android/README.md)
 
-Bản thử nghiệm 1.0.0 Beta 2 dùng chung một APK cho ARM và x86, cả 32-bit lẫn 64-bit. Mở tệp trên điện thoại để cài hoặc cập nhật từ Beta 1. Thử khi xe đang đỗ. Bản này thay icon và màn hình chào, giữ nguyên chức năng giám sát của Beta 1.
+Bản thử nghiệm 1.0.0 Beta 3 dùng chung một APK cho ARM và x86, cả 32-bit lẫn 64-bit. Mở tệp trên điện thoại để cài hoặc cập nhật từ Beta 1 hoặc Beta 2. Thử khi xe đang đỗ.
+
+Khi mở camera, ứng dụng ưu tiên 30 FPS nếu thiết bị hỗ trợ. **Cam** đo số khung hình camera thu được mỗi giây. **Mặt** đo số lần phân tích khuôn mặt mỗi giây, kể cả khi không tìm thấy mặt. Tốc độ thực tế còn phụ thuộc thiết bị và ánh sáng.
 
 ## Tải ứng dụng cho Windows 64 bit
 
 **[Tải GiamSatTaiXe_TrinhHungLoi.exe](https://github.com/hungloi/DATN_220501025_GiamSatTaiXe/releases/latest/download/GiamSatTaiXe_TrinhHungLoi.exe)** · [Xem bản phát hành](https://github.com/hungloi/DATN_220501025_GiamSatTaiXe/releases/latest)
+
+Từ 1.1.2, **FPS** đo tốc độ giao diện nhận ảnh, còn **YOLO** đo số lần nhận diện vật thể mỗi giây. Cả Windows và Android đều chạy YOLO riêng khi dùng camera, bỏ qua kết quả quá 350 ms để tránh hiển thị khung nhận diện cũ. Khi phân tích tệp, mỗi ảnh được xử lý với kết quả tương ứng.
 
 Tải một tệp EXE và nhấp đúp để mở. Không cần giải nén thủ công, cài Python hoặc CUDA. Ứng dụng tự mở webcam sau màn hình chào. Lần khởi động đầu tiên có thể mất vài giây để nạp thư viện.
 

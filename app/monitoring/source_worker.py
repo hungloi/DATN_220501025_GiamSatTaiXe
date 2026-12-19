@@ -15,6 +15,7 @@ from app.monitoring.attention_tracker import AttentionTracker
 from app.monitoring.event_processor import EventProcessor
 from app.monitoring.evidence_recorder import EvidenceRecorder
 from app.monitoring.face_analysis import FaceAnalysis
+from app.monitoring.live_detector import LiveDetector
 
 LOGGER = logging.getLogger(__name__)
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
@@ -31,6 +32,7 @@ class SourceWorker(Thread):
         self.lock = Lock()
 
         self.frame = None
+        self.yolo_fps = 0.0
         self.status = "Đang nạp mô hình…"
         self.clear_preview = False
         self.preview_states = (None, None)
@@ -132,6 +134,7 @@ class SourceWorker(Thread):
 
     def process_source(self, source, detector, notifier):
         live = isinstance(source, int)
+        self.yolo_fps = 0.0
         self.publish(None, "Đang mở nguồn hình ảnh…", clear=True)
         if not live and Path(source).suffix.lower() in IMAGE_SUFFIXES:
             data = np.fromfile(source, dtype=np.uint8)
@@ -150,6 +153,7 @@ class SourceWorker(Thread):
             return
 
         capture = cv2.VideoCapture(source)
+        live_detector = None
         face = None
         recorder = EvidenceRecorder(
             self.store, self.settings["clip_before"], self.settings["clip_after"],
@@ -167,6 +171,9 @@ class SourceWorker(Thread):
                 )
                 raise ValueError(message)
 
+            if live:
+                capture.set(cv2.CAP_PROP_FPS, 30)
+                live_detector = LiveDetector(detector)
             face, face_error = self.open_face_analysis()
 
             fps = capture.get(cv2.CAP_PROP_FPS)
@@ -202,15 +209,21 @@ class SourceWorker(Thread):
                 status = "● Trực tiếp" if live else f"Video · {position:.1f} giây"
 
                 if dark:
+                    if live_detector is not None:
+                        live_detector.reset()
                     tracker.update(None, None, position)
                     processor.reset()
                     preview, signals, states = frame, {}, (None, None)
                     status += " · Thiếu sáng, tạm ngưng xác nhận"
                 else:
                     preview, signals, states = self.analyze_frame(
-                        frame, detector, face, tracker, position, monitor=True,
+                        frame, live_detector or detector, face, tracker, position, monitor=True,
                     )
 
+                if live_detector is not None:
+                    self.yolo_fps = live_detector.rate()
+                    if not dark and monotonic() - live_detector.sent > live_detector.MAX_AGE:
+                        status += " · YOLO chậm"
                 recorder.sample(preview, position)
                 for event in processor.update(signals, position):
                     event_id = uuid4().hex
@@ -243,6 +256,8 @@ class SourceWorker(Thread):
                     self.stopping.wait(delay)
         finally:
             capture.release()
+            if live_detector is not None:
+                live_detector.close()
             if face is not None:
                 face.close()
             recorder.flush()
