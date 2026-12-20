@@ -60,10 +60,15 @@ Mỗi lần chạy tạo thư mục riêng trong `training/yolo11n/test_results`
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 640 px | 88,47% | 84,93% | 86,55% | 89,91% | 64,74% |
 | 480 px | 89,40% | 82,34% | 85,57% | 89,52% | 64,04% |
+| 416 px | 88,80% | 80,42% | 84,21% | 88,20% | 61,56% |
 | 320 px | 83,15% | 78,31% | 80,25% | 83,42% | 53,77% |
 
 [Chỉ số từng lớp](results/yolo-test.csv) · [Số đo từng phiên](results/performance.csv)
 
-Khi giảm từ 640 xuống 320 px, Recall giảm 6,62 điểm phần trăm. Với ngưỡng tham khảo 80% cho Precision, Recall, F1 và mAP50, hai mức 480 và 640 px đều đạt trên tập ảnh này. Mức 320 px chưa đạt về Recall. Mô hình YOLO và bộ xác nhận hành vi theo thời gian có cách đánh giá riêng.
+Khi giảm từ 640 xuống 320 px, Recall giảm 6,62 điểm phần trăm. Với ngưỡng tham khảo 80% cho Precision, Recall, F1 và mAP50, ba mức 416, 480 và 640 px đều đạt trên tập ảnh này. Mức 320 px chưa đạt về Recall. Mô hình YOLO và bộ xác nhận hành vi theo thời gian có cách đánh giá riêng.
 
-Trên video 1 ở 480 px, khi chạy song song với phiên ghi demo, tốc độ trung bình là 11,70 FPS. Lần đo riêng không ghi demo đạt 14,70 FPS, thấp hơn mục tiêu 15 FPS. Cả hai lần có tác vụ đóng gói chạy nền. Các dòng 640 px là những đoạn thử một phần video. Các số đo không chứng minh cùng một cấu hình đồng thời đạt hết các ngưỡng về độ chính xác và tốc độ.
+Trên video 1 ở 480 px, khi chạy song song với phiên ghi demo, tốc độ trung bình là 11,70 FPS. Lần đo riêng không ghi demo đạt 14,70 FPS, thấp hơn mục tiêu 15 FPS. Cả hai lần có tác vụ đóng gói chạy nền. Các dòng 640 px là những đoạn thử một phần video.
+
+### Thử cấu hình 416 px trên Windows
+
+Trên video 1, ứng dụng xử lý đủ 600 khung trong 33,219 giây, trung bình 18,06 FPS. Khoảng một giây thấp nhất đạt 13,37 FPS. Đây là kết quả của một video, chưa thể suy rộng sang webcam. Để thử mức này, đóng ứng dụng, mở `%LOCALAPPDATA%\GiamSatTaiXe_TrinhHungLoi\config\monitoring.json`, đổi giá trị `image_size` thành `416` và mở lại ứng dụng. Mức này chỉ hiện trong danh sách khi đã có trong tệp cấu hình. Chọn lại 640 px trong Cài đặt để về mức mặc định.
