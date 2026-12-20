@@ -24,6 +24,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var history: History
     private lateinit var monitor: Monitor
     private lateinit var reports: Reports
+    private lateinit var settingsScreen: SettingsScreen
     private lateinit var body: LinearLayout
     private val nav = mutableListOf<LinearLayout>()
     private lateinit var preview: PreviewView
@@ -70,7 +71,8 @@ class MainActivity : ComponentActivity() {
         history = History(this)
         reports = Reports(this, history) { switch(it) }
         monitor = Monitor(this, history, ::render, ::showError)
-        resumeTab = state?.getInt("tab")?.coerceIn(0, 2) ?: 0
+        settingsScreen = SettingsScreen(this, monitor)
+        resumeTab = state?.getInt("tab")?.coerceIn(0, 3) ?: 0
         paused = state?.getBoolean("paused") ?: false
         askOnce = state == null
         val root = col()
@@ -133,7 +135,7 @@ class MainActivity : ComponentActivity() {
         val strip = root.put(row())
         strip.setBackgroundColor(Color.WHITE)
         strip.pad(8, 5)
-        listOf("Giám sát" to Glyph.Camera, "Thống kê" to Glyph.Stats, "Tra cứu" to Glyph.Search)
+        listOf("Giám sát" to Glyph.Camera, "Thống kê" to Glyph.Stats, "Tra cứu" to Glyph.Search, "Cài đặt" to Glyph.Settings)
             .forEachIndexed { i, (title, icon) ->
                 val button = strip.put(col(), 0, WRAP, 1f)
                 button.gravity = Gravity.CENTER
@@ -167,6 +169,7 @@ class MainActivity : ComponentActivity() {
             0 -> monitorPage(page)
             1 -> reports.stats(page)
             2 -> reports.search(page)
+            3 -> settingsScreen.render(page)
         }
     }
 

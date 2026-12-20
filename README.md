@@ -99,6 +99,8 @@ Nếu máy không có GPU NVIDIA hoặc kiểm tra CUDA trả về `False`, đ�
 
 **Tra cứu** cho phép lọc thêm theo trạng thái Telegram. Nhấn **Tìm kiếm** để áp dụng hoặc **Đặt lại** để xem toàn bộ lịch sử. Mỗi trang hiển thị tối đa 5 sự kiện. Nhấn vào một sự kiện trên bất kỳ màn hình nào để mở ảnh, xem clip hoặc mở thư mục minh chứng. Nhấn biểu tượng phát trong cột Clip để xem video ngay.
 
+**Cài đặt** cho phép nhập Bot Token / Chat ID Telegram, bật gửi Telegram cho video, và chỉnh các ngưỡng nhận diện (`confidence`, `iou`, `ear`, `mar`, góc đầu, thời gian xác nhận…). Cấu hình vẫn được lưu cục bộ tại `config\monitoring.json` và `config\telegram.env`.
+
 Lịch sử nằm trong runtime/events.sqlite. Ảnh và clip nằm trong runtime/evidence/.
 
 ## Cấu hình

@@ -132,3 +132,22 @@ QPushButton#playOverlay:hover { background: rgba(0,0,0,185); }
 QSlider::groove:horizontal { height: 3px; background: #a8a8af; border-radius: 1px; }
 QSlider::sub-page:horizontal { background: white; }
 QSlider::handle:horizontal { width: 12px; background: white; border-radius: 6px; margin: -5px 0; }
+QLineEdit, QSpinBox, QDoubleSpinBox {
+    background: white;
+    border: 1px solid #cfd1dc;
+    border-radius: 8px;
+    padding: 0 12px;
+    min-height: 36px;
+}
+QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus { border-color: #5552da; }
+QLineEdit:hover, QSpinBox:hover, QDoubleSpinBox:hover { border-color: #acabe9; }
+QSpinBox::up-button, QSpinBox::down-button, QDoubleSpinBox::up-button, QDoubleSpinBox::down-button {
+    width: 20px;
+    border: none;
+    background: transparent;
+}
+QScrollArea#pageScroll { background: transparent; border: none; }
+QWidget#settingsContent { background: transparent; }
+QLabel#statusOk { color: #087953; font-size: 14px; font-weight: 600; }
+QLabel#statusErr { color: #b34316; font-size: 14px; font-weight: 600; }
+QLabel#hint { color: #56596b; font-size: 14px; }

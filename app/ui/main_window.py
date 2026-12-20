@@ -10,6 +10,7 @@ from app.config import ROOT
 from app.ui.dashboard_page import DashboardPage
 from app.ui.monitoring_page import MonitoringPage
 from app.ui.search_page import SearchPage
+from app.ui.settings_page import SettingsPage
 from app.ui.widgets import button, divider, icon, label, panel, symbol
 
 
@@ -37,10 +38,12 @@ class MainWindow(QMainWindow):
         self.monitor = MonitoringPage(worker, store, settings["camera"])
         self.dashboard = DashboardPage(store, settings["confirm_seconds"])
         self.search = SearchPage(store, settings["confirm_seconds"])
-        for page in (self.monitor, self.dashboard, self.search):
+        self.settings_page = SettingsPage(settings, worker)
+        for page in (self.monitor, self.dashboard, self.search, self.settings_page):
             self.pages.addWidget(page)
         self.tabs.idClicked.connect(self.navigate)
         self.monitor.search_requested.connect(self.open_search)
+        self.settings_page.settings_saved.connect(self.on_settings_saved)
 
         self.preview_timer = QTimer(self)
         self.preview_timer.timeout.connect(self.monitor.refresh_frame)
@@ -63,7 +66,8 @@ class MainWindow(QMainWindow):
         nav.addStretch(2)
         self.tabs = QButtonGroup(self)
         for index, (title, image) in enumerate((
-            ("Giám sát", "camera"), ("Thống kê", "stats"), ("Tra cứu", "search"),
+            ("Giám sát", "camera"), ("Thống kê", "stats"),
+            ("Tra cứu", "search"), ("Cài đặt", "settings"),
         )):
             tab = button(" " + title, "nav", image, size=22)
             tab.setCheckable(True)
@@ -100,6 +104,9 @@ class MainWindow(QMainWindow):
     def open_search(self, kind):
         self.search.reset(kind)
         self.navigate(2)
+
+    def on_settings_saved(self, settings):
+        self.monitor.camera = settings["camera"]
 
     def refresh_data(self):
         now = datetime.now()

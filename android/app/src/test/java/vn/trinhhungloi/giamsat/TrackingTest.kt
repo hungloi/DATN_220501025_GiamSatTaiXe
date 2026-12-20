@@ -69,4 +69,9 @@ class TrackingTest {
         assertTrue(Box("PhoneUse", .98f, 0f, 0f, 640f, 460f).invalidPhone(640, 480))
         assertFalse(Box("Seatbelt", .98f, 0f, 0f, 640f, 460f).invalidPhone(640, 480))
     }
+    @Test fun formatTelegramAlertContainsDetails() {
+        val msg = TelegramNotifier.formatEventMessage("Dùng điện thoại", "Camera trước", 0L)
+        assertTrue(msg.contains("Dùng điện thoại"))
+        assertTrue(msg.contains("Nguồn: Camera trước"))
+    }
 }

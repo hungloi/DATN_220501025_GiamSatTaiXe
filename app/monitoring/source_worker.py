@@ -37,6 +37,16 @@ class SourceWorker(Thread):
         self.clear_preview = False
         self.preview_states = (None, None)
         self.sound_pending = False
+        self.notifier = None
+        self._pending_telegram = None
+
+    def update_settings(self, settings, token, chat_id):
+        with self.lock:
+            self.settings = settings
+            self._pending_telegram = (token, chat_id, settings["telegram_for_videos"])
+            notifier = self.notifier
+        if notifier is not None:
+            notifier.configure(token, chat_id, settings["telegram_for_videos"])
 
     def choose_source(self, source):
         with self.lock:
@@ -77,6 +87,10 @@ class SourceWorker(Thread):
             notifier = TelegramNotifier(
                 self.store, self.settings["telegram_for_videos"],
             )
+            with self.lock:
+                self.notifier = notifier
+                if self._pending_telegram is not None:
+                    notifier.configure(*self._pending_telegram)
         except Exception as error:
             LOGGER.exception("Không khởi tạo được ứng dụng")
             self.publish(None, f"Không nạp được mô hình nhận diện: {error}", clear=True)

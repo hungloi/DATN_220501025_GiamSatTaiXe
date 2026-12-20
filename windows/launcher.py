@@ -40,7 +40,7 @@ def self_test():
             raise RuntimeError("Missing startup image or application icon")
         splash.close()
         logging.info("Splash and icon OK")
-        for tab in range(3):
+        for tab in range(4):
             window.navigate(tab)
             application.processEvents()
         if not (ROOT / "assets/alert.mp3").is_file():

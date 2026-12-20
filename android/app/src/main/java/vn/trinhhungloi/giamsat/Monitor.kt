@@ -42,8 +42,9 @@ internal class Monitor(
     private val context = owner.applicationContext
     private val ui = ContextCompat.getMainExecutor(owner)
     private val worker = Executors.newSingleThreadExecutor()
-    private val settings = Settings(context)
-    private val tracker = Tracker(settings.limits)
+    private val telegram = TelegramNotifier()
+    @Volatile private var settings = Settings.load(context)
+    private var tracker = Tracker(settings.limits)
     private val replay = Replay(settings.lowMemory)
     private var vision: Vision? = null
     private var camera: ProcessCameraProvider? = null
@@ -55,6 +56,16 @@ internal class Monitor(
     @Volatile private var cameraFps = 0f
 
     private fun load() = vision ?: Vision(context, settings).also { vision = it }
+
+    fun currentSettings(): Settings = settings
+
+    fun updateSettings(next: Settings) {
+        settings = next
+        worker.execute {
+            tracker = Tracker(next.limits)
+            vision?.updateSettings(next)
+        }
+    }
 
     fun warmUp() {
         worker.execute { runCatching { load() }.onFailure { Log.e("Driver", "Init", it) } }
@@ -167,8 +178,20 @@ internal class Monitor(
             for (event in state.confirmed) {
                 if (generation != id) return
                 try {
-                    history.save(event, source, frames)
+                    val record = history.save(event, source, frames)
                     saved = true
+                    val activeSettings = settings
+                    val allowSource = source != "Video" || activeSettings.telegramForVideos
+                    if (allowSource && activeSettings.telegramConfigured) {
+                        telegram.sendEventAsync(
+                            activeSettings.telegramToken,
+                            activeSettings.telegramChatId,
+                            event,
+                            source,
+                            record.at,
+                            history.file(record),
+                        )
+                    }
                 } catch (e: Exception) {
                     Log.e("Driver", "Save evidence", e)
                     failed = true
@@ -247,6 +270,7 @@ internal class Monitor(
         stop()
         worker.execute {
             vision?.close()
+            telegram.close()
             history.close()
         }
         worker.shutdown()

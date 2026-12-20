@@ -81,7 +81,8 @@ internal enum class Glyph(val data: String) {
     Folder("M2,7Q2,5 4,5H9L12,8H20Q22,8 22,10V18Q22,20 20,20H4Q2,20 2,18Z"),
     More("M9,6L15,12L9,18"),
     Pause("M8,5V19 M16,5V19"),
-    Play("M6,4V20L20,12Z")
+    Play("M6,4V20L20,12Z"),
+    Settings("M12,8.8A3.2,3.2 0,1 0,12 15.2A3.2,3.2 0,1 0,12 8.8 M19.4,15L21.5,16.5L19.5,20L17.1,19L15.6,20L15,22H9L8.4,20L6.9,19L4.5,20L2.5,16.5L4.6,15L4.6,12L4.6,9L2.5,7.5L4.5,4L6.9,5L8.4,4L9,2H15L15.6,4L17.1,5L19.5,4L21.5,7.5L19.4,9L19.4,12Z")
 }
 
 internal class Symbol(context: Context, var glyph: Glyph, var ink: Int) : View(context) {

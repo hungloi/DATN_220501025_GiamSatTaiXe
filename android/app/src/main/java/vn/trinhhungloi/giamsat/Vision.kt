@@ -26,8 +26,13 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
-internal class Settings(context: Context) {
-    private val cfg = JSONObject(context.assets.open("monitoring.json").bufferedReader().use { it.readText() })
+internal class Settings(
+    val cfg: JSONObject,
+    val lowMemory: Boolean,
+    val telegramToken: String = "",
+    val telegramChatId: String = "",
+    val telegramForVideos: Boolean = false,
+) {
     private fun sec(k: String) = (cfg.getDouble(k) * 1000).toLong()
     val limits = Limits(
         Behavior.entries.associateWith { (cfg.getJSONObject("confirm_seconds").getDouble(it.name) * 1000).toLong() },
@@ -35,17 +40,77 @@ internal class Settings(context: Context) {
         cfg.getDouble("attention_yaw"), cfg.getDouble("attention_pitch"),
         sec("head_turn_window"), cfg.getInt("head_turn_count")
     )
+    val confidence = cfg.getDouble("confidence").toFloat()
     val ear = cfg.getDouble("ear")
     val mar = cfg.getDouble("mar")
     val iou = cfg.getDouble("iou").toFloat()
     fun threshold(label: String) = cfg.getJSONObject("event_confidence")
         .optDouble(label, cfg.getDouble("confidence")).toFloat()
-    val lowMemory = context.getSystemService(ActivityManager::class.java).let {
-        it.isLowRamDevice || it.memoryClass <= 128 || !android.os.Process.is64Bit()
+    val telegramConfigured get() = telegramToken.isNotBlank() && telegramChatId.isNotBlank()
+
+    companion object {
+        private const val PREFS = "driver_settings"
+        private const val KEY_CONFIG = "config_json"
+        private const val KEY_TOKEN = "telegram_token"
+        private const val KEY_CHAT = "telegram_chat_id"
+        private const val KEY_VIDEO = "telegram_for_videos"
+
+        fun defaults(context: Context): JSONObject =
+            JSONObject(context.assets.open("monitoring.json").bufferedReader().use { it.readText() })
+
+        fun load(context: Context): Settings {
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val base = defaults(context)
+            val saved = prefs.getString(KEY_CONFIG, null)
+            val merged = if (saved.isNullOrBlank()) base else runCatching {
+                val custom = JSONObject(saved)
+                mergeJson(base, custom)
+            }.getOrDefault(base)
+            val lowMem = context.getSystemService(ActivityManager::class.java).let {
+                it.isLowRamDevice || it.memoryClass <= 128 || !android.os.Process.is64Bit()
+            }
+            return Settings(
+                merged,
+                lowMem,
+                prefs.getString(KEY_TOKEN, "").orEmpty(),
+                prefs.getString(KEY_CHAT, "").orEmpty(),
+                prefs.getBoolean(KEY_VIDEO, merged.optBoolean("telegram_for_videos", false)),
+            )
+        }
+
+        fun save(
+            context: Context,
+            cfg: JSONObject,
+            token: String,
+            chatId: String,
+            allowVideo: Boolean,
+        ): Settings {
+            cfg.put("telegram_for_videos", allowVideo)
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString(KEY_CONFIG, cfg.toString())
+                .putString(KEY_TOKEN, token.trim())
+                .putString(KEY_CHAT, chatId.trim())
+                .putBoolean(KEY_VIDEO, allowVideo)
+                .apply()
+            return load(context)
+        }
+
+        private fun mergeJson(base: JSONObject, override: JSONObject): JSONObject {
+            val result = JSONObject(base.toString())
+            override.keys().forEach { key ->
+                val v = override.opt(key)
+                if (v is JSONObject && result.opt(key) is JSONObject) {
+                    result.put(key, mergeJson(result.getJSONObject(key), v))
+                } else if (v != null) {
+                    result.put(key, v)
+                }
+            }
+            return result
+        }
     }
 }
 
-private class Yolo(context: Context, private val settings: Settings) : AutoCloseable {
+private class Yolo(context: Context, @Volatile private var settings: Settings) : AutoCloseable {
     private val env = OrtEnvironment.getEnvironment()
     private val session = OrtSession.SessionOptions().use { opts ->
         opts.setIntraOpNumThreads(if (settings.lowMemory) 2 else 3)
@@ -57,7 +122,12 @@ private class Yolo(context: Context, private val settings: Settings) : AutoClose
     private val labels = JSONArray(session.metadata.customMetadata.getValue("labels")).let { a ->
         List(a.length()) { a.getString(it) }
     }
-    private val thresholds = FloatArray(labels.size) { settings.threshold(labels[it]) }
+    @Volatile private var thresholds = FloatArray(labels.size) { settings.threshold(labels[it]) }
+
+    fun updateSettings(next: Settings) {
+        settings = next
+        thresholds = FloatArray(labels.size) { next.threshold(labels[it]) }
+    }
     private val brush = Paint(Paint.FILTER_BITMAP_FLAG)
     private var size = if (settings.lowMemory) 320 else 480
     private var square = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
@@ -149,7 +219,7 @@ internal data class Marks(
 }
 
 /** Both detectors are bundled. No Play Services model download is required. */
-internal class Vision(context: Context, private val settings: Settings) : AutoCloseable {
+internal class Vision(context: Context, @Volatile private var settings: Settings) : AutoCloseable {
     private val detector = runCatching {
         FaceDetection.getClient(FaceDetectorOptions.Builder()
             .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
@@ -219,6 +289,11 @@ internal class Vision(context: Context, private val settings: Settings) : AutoCl
     private var usable = false
     private var width = 0
     private var height = 0
+
+    fun updateSettings(next: Settings) {
+        settings = next
+        objects.execute { yolo?.updateSettings(next) }
+    }
 
     fun resetLive() {
         usable = false

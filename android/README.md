@@ -7,14 +7,14 @@ Bản thử nghiệm dùng chung cho Android 7.0 (API 24) trở lên. Tệp `Gia
 1. Chép APK đã ký vào điện thoại và mở tệp. Nếu Android hỏi quyền cài ứng dụng từ nguồn này, chỉ cấp khi bạn đã xác nhận đúng nguồn và tệp. Có thể tắt quyền đó sau khi cài.
 2. Mở **Giám sát tài xế**, cho phép dùng camera khi ứng dụng đang mở. Có thể chọn **Mở ảnh / video** nếu không có camera.
 3. Thử lúc xe đang đỗ. Chọn camera bằng nút hai mũi tên. Đặt điện thoại cố định sao cho thấy rõ mặt, mắt, miệng và thân trên. Khi chuyển sang tab khác hoặc đưa ứng dụng xuống nền, camera dừng.
-4. Mở **Thống kê** để xem theo ngày hoặc **Tra cứu** để lọc theo hành vi, nguồn và ngày tháng. Trong chi tiết, dùng thanh tua để chọn ảnh cần chia sẻ. Chỉ ảnh đang xem được gửi sang ứng dụng bạn chọn.
+4. Mở **Thống kê** để xem theo ngày, **Tra cứu** để lọc theo hành vi, nguồn và ngày tháng, hoặc **Cài đặt** để cấu hình Telegram API và ngưỡng nhận diện. Trong chi tiết, dùng thanh tua để chọn ảnh cần chia sẻ. Chỉ ảnh đang xem được gửi sang ứng dụng bạn chọn.
 
 ## Phạm vi bản thử
 
-- CameraX cho camera trước và sau. ML Kit Face Detection được đóng gói trong APK, dùng đường viền mắt, môi và góc đầu. YOLO11n chạy trên CPU bằng ONNX Runtime. Ứng dụng không yêu cầu quyền Internet, vị trí hoặc micrô.
-- Dùng lại mô hình và các ngưỡng thời gian trong `config/monitoring.json` của bản Windows. Đầu vào YOLO là 480 hoặc 320 pixel tùy cấu hình và thời gian xử lý. Trên máy yếu tốc độ phân tích có thể thấp hơn tốc độ hình camera.
+- CameraX cho camera trước và sau. ML Kit Face Detection được đóng gói trong APK, dùng đường viền mắt, môi và góc đầu. YOLO11n chạy trên CPU bằng ONNX Runtime. Quyền `INTERNET` chỉ dùng khi bạn cấu hình Telegram Bot API trong mục **Cài đặt**. Ứng dụng không yêu cầu quyền vị trí hoặc micrô.
+- Dùng lại mô hình và các ngưỡng thời gian mặc định trong `config/monitoring.json` của bản Windows; có thể chỉnh lại trực tiếp trong tab **Cài đặt**. Đầu vào YOLO là 480 hoặc 320 pixel tùy cấu hình và thời gian xử lý. Trên máy yếu tốc độ phân tích có thể thấp hơn tốc độ hình camera.
 - Chọn khuôn mặt lớn nhất trong khung. Khi mất dấu mặt, ứng dụng bỏ qua nhận diện hành vi bằng vật thể. Ảnh tĩnh dùng để xem kết quả, không tạo cảnh báo theo thời gian.
-- Mỗi sự kiện lưu ảnh và tối đa 12 khung hình rời trong khoảng 3 giây trước lúc xác nhận, có thể xem lại và tua. Dữ liệu nằm trong bộ nhớ riêng của ứng dụng. Xóa sự kiện hoặc gỡ ứng dụng sẽ xóa minh chứng tương ứng. Chưa đồng bộ với bản Windows, chưa tự gửi Telegram và chưa xuất Excel.
+- Mỗi sự kiện lưu ảnh và tối đa 12 khung hình rời trong khoảng 3 giây trước lúc xác nhận, có thể xem lại và tua. Dữ liệu nằm trong bộ nhớ riêng của ứng dụng. Xóa sự kiện hoặc gỡ ứng dụng sẽ xóa minh chứng tương ứng. Chưa đồng bộ với bản Windows và chưa xuất Excel; gửi Telegram hoạt động khi bạn đã điền Bot Token và Chat ID trong mục **Cài đặt**.
 - Đây là bản thử cho đồ án. Cảnh báo có thể sai hoặc bị bỏ sót khi thiếu sáng, mặt bị che, góc đặt không phù hợp hoặc thiết bị xử lý chậm. Không dùng làm căn cứ duy nhất để đánh giá an toàn.
 
 ## Biên dịch
