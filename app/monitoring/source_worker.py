@@ -16,6 +16,7 @@ from app.monitoring.event_processor import EventProcessor
 from app.monitoring.evidence_recorder import EvidenceRecorder
 from app.monitoring.face_analysis import FaceAnalysis
 from app.monitoring.live_detector import LiveDetector
+from app.monitoring.performance import SessionMetrics
 
 LOGGER = logging.getLogger(__name__)
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
@@ -31,6 +32,8 @@ class SourceWorker(Thread):
         self.model_ready = Event()
         self.lock = Lock()
 
+        self.metrics = None
+        self.details = ''
         self.frame = None
         self.yolo_fps = 0.0
         self.status = "Đang nạp mô hình…"
@@ -51,7 +54,7 @@ class SourceWorker(Thread):
     def choose_source(self, source):
         with self.lock:
             self.sound_pending = False
-        self.commands.put(source)
+            self.commands.put(source)
 
     def request_stop(self):
         self.stopping.set()
@@ -68,6 +71,8 @@ class SourceWorker(Thread):
     def read_preview(self):
         with self.lock:
             frame, clear = self.frame, self.clear_preview
+            if frame is not None and self.metrics is not None:
+                self.metrics.delivered += 1
             self.frame = None
             self.clear_preview = False
             return frame, self.status, clear, self.preview_states
@@ -103,6 +108,9 @@ class SourceWorker(Thread):
             while not self.stopping.is_set():
                 if source is not None:
                     try:
+                        settings = self.settings
+                        if detector.settings is not settings:
+                            detector = DriverDetector(MODEL_FILE, settings)
                         self.process_source(source, detector, notifier)
                     except Exception as error:
                         LOGGER.exception("Không xử lý được nguồn hình ảnh")
@@ -111,16 +119,20 @@ class SourceWorker(Thread):
 
                 try:
                     source = self.commands.get(timeout=0.15)
-                    while True:
-                        source = self.commands.get_nowait()
                 except Empty:
-                    pass
+                    continue
+                while not self.commands.empty():
+                    source = self.commands.get_nowait()
+                if source is None:
+                    self.yolo_fps = 0.0
+                    self.details = ""
+                    self.publish(None, "Đã dừng", clear=True)
         finally:
             notifier.close()
 
-    @staticmethod
-    def analyze_frame(frame, detector, face, tracker, position, monitor):
+    def analyze_frame(self, frame, detector, face, tracker, position, monitor):
         observation = face.analyze(frame) if face is not None else None
+        self.details = observation.summary() if observation else ""
         predictions, preview = detector.predict(
             frame, monitor=monitor, face_overlay=observation is not None,
         )
@@ -148,6 +160,7 @@ class SourceWorker(Thread):
 
     def process_source(self, source, detector, notifier):
         live = isinstance(source, int)
+        self.details = ''
         self.yolo_fps = 0.0
         self.publish(None, "Đang mở nguồn hình ảnh…", clear=True)
         if not live and Path(source).suffix.lower() in IMAGE_SUFFIXES:
@@ -197,6 +210,9 @@ class SourceWorker(Thread):
             states = (None, None)
             last_position = -1.0
             source_name = "Camera" if live else "Video"
+            model_size = self.settings["image_size"]
+            self.metrics = SessionMetrics(source_name, model_size)
+            inferred = 0
 
             while not self.stopping.is_set() and self.commands.empty():
                 ok, frame = capture.read()
@@ -216,7 +232,13 @@ class SourceWorker(Thread):
                 last_position = position
                 index += 1
 
-                height, width = frame.shape[:2]
+                original_shape = frame.shape
+                height, width = original_shape[:2]
+                # The small-model presets also bound the cost of Face Mesh, drawing and preview copies.
+                if model_size <= 480 and max(width, height) > 960:
+                    scale = 960 / max(width, height)
+                    width, height = max(1, round(width * scale)), max(1, round(height * scale))
+                    frame = cv2.resize(frame, (width, height))
                 center = frame[height // 4:3 * height // 4, width // 4:3 * width // 4]
                 gray = cv2.cvtColor(center, cv2.COLOR_BGR2GRAY)
                 dark = float(np.median(gray)) < self.settings["minimum_center_brightness"]
@@ -226,6 +248,7 @@ class SourceWorker(Thread):
                     if live_detector is not None:
                         live_detector.reset()
                     tracker.update(None, None, position)
+                    self.details = ""
                     processor.reset()
                     preview, signals, states = frame, {}, (None, None)
                     status += " · Thiếu sáng, tạm ngưng xác nhận"
@@ -238,6 +261,10 @@ class SourceWorker(Thread):
                     self.yolo_fps = live_detector.rate()
                     if not dark and monotonic() - live_detector.sent > live_detector.MAX_AGE:
                         status += " · YOLO chậm"
+                if self.stopping.is_set() or not self.commands.empty():
+                    break
+                inferred = live_detector.completed if live else inferred + int(not dark)
+                self.metrics.record(original_shape, dark, inferred)
                 recorder.sample(preview, position)
                 for event in processor.update(signals, position):
                     event_id = uuid4().hex
@@ -254,6 +281,7 @@ class SourceWorker(Thread):
                         "telegram": notifier.initial_status(source_name),
                     }
                     self.store.add(row)
+                    self.metrics.events.append((event.kind, round(position, 4)))
 
                     if live and not self.stopping.is_set():
                         with self.lock:
@@ -269,7 +297,15 @@ class SourceWorker(Thread):
                     delay = max(0, min(0.1, start + index / fps - monotonic()))
                     self.stopping.wait(delay)
         finally:
+            metrics, self.metrics = self.metrics, None
             capture.release()
+            if metrics is not None and metrics.frames:
+                try:
+                    provider = getattr(getattr(detector, "model", None), "provider",
+                                       f"PyTorch/{self.settings['device']}")
+                    metrics.save(self.store.root / "metrics", provider)
+                except OSError:
+                    LOGGER.exception("Không lưu được số liệu phiên giám sát")
             if live_detector is not None:
                 live_detector.close()
             if face is not None:

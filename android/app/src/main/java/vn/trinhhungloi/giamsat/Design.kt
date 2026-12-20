@@ -119,7 +119,7 @@ internal class Overlay(context: Context) : View(context) {
         if (mirror) canvas.scale(-1f, 1f, width / 2f, height / 2f)
         canvas.translate((width - data.width * scale) / 2f, (height - data.height * scale) / 2f)
         canvas.scale(scale, scale)
-        data.draw(canvas, context.dp(2) / scale)
+        data.draw(canvas, context.dp(2) / scale, mirror)
     }
 }
 

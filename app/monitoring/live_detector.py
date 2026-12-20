@@ -12,6 +12,7 @@ class LiveDetector:
         self.detector = detector
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="camera-yolo")
         self.pending = None
+        self.completed = 0
         self.times = deque(maxlen=24)
         self.reset()
 
@@ -34,6 +35,7 @@ class LiveDetector:
             self.shape = frame.shape
         if self.pending is not None and self.pending.done():
             boxes = self.pending.result()
+            self.completed += 1
             if self.accept_pending:
                 self.latest = boxes
                 self.sample_time = self.sent

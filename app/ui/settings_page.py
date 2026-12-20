@@ -175,7 +175,7 @@ class SettingsPage(QWidget):
         self.device_box.addItem("CPU", "cpu")
         self.size_box = QComboBox()
         for size in IMAGE_SIZES:
-            self.size_box.addItem(f"{size} px", size)
+            self.size_box.addItem(f"{size} px" + (" · Xem trước tối đa 960 px" if size <= 480 else ""), size)
         self.confidence_box = _float_box(0.01, 1.0)
         self.iou_box = _float_box(0.01, 1.0)
         self.face_conf_box = _float_box(0.01, 1.0)
@@ -321,7 +321,7 @@ class SettingsPage(QWidget):
         size = int(settings.get("image_size", 640))
         size_idx = self.size_box.findData(size)
         if size_idx < 0:
-            self.size_box.addItem(f"{size} px", size)
+            self.size_box.addItem(f"{size} px" + (" · Xem trước tối đa 960 px" if size <= 480 else ""), size)
             size_idx = self.size_box.count() - 1
         self.size_box.setCurrentIndex(size_idx)
 

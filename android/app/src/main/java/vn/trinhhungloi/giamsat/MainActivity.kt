@@ -32,6 +32,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var overlay: Overlay
     private lateinit var badge: TextView
     private lateinit var metrics: TextView
+    private lateinit var technical: TextView
     private lateinit var status: TextView
     private lateinit var message: TextView
     private lateinit var playback: TextView
@@ -234,6 +235,20 @@ class MainActivity : ComponentActivity() {
         status = line.put(txt("Đang khởi động…", 17, INK, true))
         line.gap(5)
         message = line.put(txt("Trịnh Hưng Lợi", 13, MUTED))
+        technical = line.put(txt("", 13, MUTED))
+        technical.visibility = View.GONE
+        val toggle = tag("Thông số")
+        fun updateDetails() {
+            val on = prefs.getBoolean("details", false)
+            toggle.text = if (on) "Ẩn thông số" else "Thông số"
+            technical.visibility = if (on) View.VISIBLE else View.GONE
+        }
+        toggle.setOnClickListener {
+            prefs.edit().putBoolean("details", !prefs.getBoolean("details", false)).apply()
+            updateDetails()
+        }
+        place(toggle, Gravity.TOP or Gravity.END)
+        updateDetails()
         left.gap(12)
         val controls = left.put(row())
         playback = controls.put(action("Tạm dừng") {
@@ -281,6 +296,7 @@ class MainActivity : ComponentActivity() {
         if (tab != 0 || !visible || paused || active) return
         active = true
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        technical.text = ""
         overlay.marks = null
         overlay.invalidate()
         picture.setImageDrawable(null)
@@ -313,6 +329,7 @@ class MainActivity : ComponentActivity() {
     }
     private fun resting() {
         preview.visibility = View.INVISIBLE
+        technical.text = ""
         overlay.marks = null
         overlay.invalidate()
         badge.text = "Đã dừng"
@@ -352,6 +369,9 @@ class MainActivity : ComponentActivity() {
             else if (r.source == "Ảnh") "Ảnh" else duration
         val signal = r.state.signals.firstOrNull()
         val head = r.marks.observation.head
+        fun ratio(v: Float) = if (v.isFinite()) String.format(Locale.ROOT, "%.2f", v) else "—"
+        technical.text = if (head == null) "" else
+            "EAR ${ratio(head.ear)}   MAR ${ratio(head.mar)}   Yaw ${head.yaw.toInt()}°   Pitch ${head.pitch.toInt()}°"
         status.text = when {
             signal == Behavior.EyesClosed -> "Dấu hiệu nhắm mắt"
             signal == Behavior.HeadTurn -> "Quay hoặc cúi đầu"

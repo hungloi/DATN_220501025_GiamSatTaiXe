@@ -13,6 +13,12 @@ class FaceObservation:
     pitch: float | None
     points: np.ndarray | None = None
 
+    def summary(self):
+        def angle(value):
+            return "—" if value is None else f"{value:+.1f}°"
+        return (f"EAR {self.ear:.2f}   MAR {self.mar:.2f}   "
+                f"Yaw {angle(self.yaw)}   Pitch {angle(self.pitch)}")
+
 
 class FaceAnalysis:
     FACE_STATES = ("EyesClosed", "Yawning", "RepeatedHeadTurns", "Distracted", "HeadTurn")
@@ -122,7 +128,9 @@ class FaceAnalysis:
 
         states = self.face_states(observation, signals)
         frame_color = self.STATUS_STYLES[states[0]][1]
-        states.extend(kind for kind in self.ACTIVITIES if kind in signals)
+        # Activity names and scores are drawn at their own YOLO boxes.
+        if states == ["Alert"] and any(k in signals for k in self.ACTIVITIES):
+            states.clear()
         thickness = max(1, min(3, round(min(width, height) / 320)))
         corner = min(24, (x2 - x1) // 4, (y2 - y1) // 4)
         for x, dx in ((x1, corner), (x2, -corner)):
@@ -169,6 +177,8 @@ class FaceAnalysis:
         if belt in self.BELT_STYLES:
             labels.append(self.BELT_STYLES[belt])
 
+        if not labels:
+            return
         label_height = sum(font.getmetrics()) + 5
         stack_height = label_height * len(labels) - 2
         if y1 >= stack_height + 4:

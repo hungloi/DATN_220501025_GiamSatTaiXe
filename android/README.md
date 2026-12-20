@@ -9,6 +9,8 @@ Bản thử nghiệm dùng chung cho Android 7.0 (API 24) trở lên. Tệp `Gia
 3. Thử lúc xe đang đỗ. Chọn camera bằng nút hai mũi tên. Đặt điện thoại cố định sao cho thấy rõ mặt, mắt, miệng và thân trên. Khi chuyển sang tab khác hoặc đưa ứng dụng xuống nền, camera dừng.
 4. Mở **Thống kê** để xem theo ngày, **Tra cứu** để lọc theo hành vi, nguồn và ngày tháng, hoặc **Cài đặt** để cấu hình Telegram API và ngưỡng nhận diện. Trong chi tiết, dùng thanh tua để chọn ảnh cần chia sẻ. Chỉ ảnh đang xem được gửi sang ứng dụng bạn chọn.
 
+Trong Beta 4, chạm **Thông số** ở góc trên khung hình để hiện hoặc ẩn EAR, MAR, Yaw và Pitch. Dấu gạch ngang chỉ phép đo không khả dụng. Khung YOLO có tên hành vi và độ tin cậy, kể cả khi dùng camera trước. Android dùng ML Kit và có thể dùng xác suất mở mắt để phát hiện nhắm mắt. Các chỉ số khuôn mặt có thể khác bản Windows.
+
 ## Phạm vi bản thử
 
 - CameraX cho camera trước và sau. ML Kit Face Detection được đóng gói trong APK, dùng đường viền mắt, môi và góc đầu. YOLO11n chạy trên CPU bằng ONNX Runtime. Quyền `INTERNET` chỉ dùng khi bạn cấu hình Telegram Bot API trong mục **Cài đặt**. Ứng dụng không yêu cầu quyền vị trí hoặc micrô.

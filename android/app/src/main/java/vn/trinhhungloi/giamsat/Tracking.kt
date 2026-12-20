@@ -27,7 +27,8 @@ internal enum class Behavior(val title: String) {
 }
 
 internal data class Evidence(val kind: Behavior, val durationMs: Long)
-internal data class Head(val eyesClosed: Boolean, val yawning: Boolean, val yaw: Float, val pitch: Float)
+internal data class Head(val eyesClosed: Boolean, val yawning: Boolean, val yaw: Float, val pitch: Float,
+                         val ear: Float = Float.NaN, val mar: Float = Float.NaN)
 internal data class Observation(val head: Head?, val actions: Set<Behavior>)
 internal data class State(val signals: Set<Behavior>, val confirmed: List<Evidence>)
 

@@ -178,7 +178,7 @@ internal data class Marks(
     val width: Int, val height: Int, val bounds: RectF?, val eyes: List<List<PointF>>,
     val mouth: List<PointF>, val boxes: List<Box>, val observation: Observation, val warning: String?
 ) {
-    fun draw(canvas: Canvas, scale: Float) {
+    fun draw(canvas: Canvas, scale: Float, mirror: Boolean = false) {
         val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = min(max(1.5f, scale), max(1.5f, (bounds?.width() ?: width.toFloat()) * .02f))
@@ -211,9 +211,26 @@ internal data class Marks(
         for (eye in eyes) outline(eye, head?.eyesClosed == true)
         outline(mouth, head?.yawning == true)
         for (box in boxes) {
-            if (box.label == "Distracted") continue
+            val name = Behavior.entries.find { it.name == box.label }?.title
+                ?: if (box.label == "Seatbelt") "Dây an toàn" else continue
             pen.color = if (box.label == "Seatbelt") green else 0xffffb552.toInt()
             canvas.drawRoundRect(box.l, box.t, box.r, box.b, 6f, 6f, pen)
+            val title = "$name ${kotlin.math.round(box.conf * 100).toInt()}%"
+            val font = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.BLACK
+                textSize = min(6.5f * scale, width / 16f)
+                isFakeBoldText = true
+            }
+            val pad = font.textSize * .3f
+            val span = font.measureText(title) + 2 * pad
+            val x = box.l.coerceIn(0f, max(0f, width - span))
+            val y = max(0f, box.t - font.textSize - 2 * pad)
+            canvas.save()
+            if (mirror) canvas.scale(-1f, 1f, x + span / 2, y)
+            canvas.drawRoundRect(x, y, x + span, y + font.textSize + 2 * pad,
+                pad, pad, Paint().apply { color = pen.color })
+            canvas.drawText(title, x + pad, y + pad - font.ascent(), font)
+            canvas.restore()
         }
     }
 }
@@ -362,11 +379,12 @@ internal class Vision(context: Context, @Volatile private var settings: Settings
             val probs = listOfNotNull(it.leftEyeOpenProbability, it.rightEyeOpenProbability)
             val closed = if (probs.size == 2 && abs(it.headEulerAngleY) < 20f)
                 probs.all { p -> p < .35f } else eyes.all { e -> ratio(e) < settings.ear }
-            val yawn = if (top.size >= 3 && bottom.size >= 3) {
+            val mar = if (top.size >= 3 && bottom.size >= 3) {
                 val width = distance(top.first(), top.last())
-                width > 2f && distance(top[top.size / 2], bottom[bottom.size / 2]) / width > settings.mar
-            } else false
-            Head(closed, yawn, it.headEulerAngleY, it.headEulerAngleX)
+                if (width > 2f) distance(top[top.size / 2], bottom[bottom.size / 2]) / width else Float.NaN
+            } else Float.NaN
+            Head(closed, mar > settings.mar, it.headEulerAngleY, it.headEulerAngleX,
+                (ratio(eyes[0]) + ratio(eyes[1])) / 2, mar)
         }
         // A phone on an empty seat is not evidence of a driver's behaviour.
         // Avoid spending CPU on object detection until a face is in view.

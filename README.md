@@ -7,9 +7,9 @@ Trịnh Hưng Lợi · MSSV 220501025
 
 ## Tải ứng dụng cho Android 7.0 trở lên
 
-**[Tải GiamSatTaiXe_TrinhHungLoi.apk · Android Beta 3](https://github.com/hungloi/DATN_220501025_GiamSatTaiXe/releases/download/android-v1.0.0-beta.3/GiamSatTaiXe_TrinhHungLoi.apk)** · [Hướng dẫn sử dụng](android/README.md)
+**[Tải GiamSatTaiXe_TrinhHungLoi.apk · Android Beta 3](https://github.com/hungloi/DATN_220501025_GiamSatTaiXe/releases/download/android-v1.0.0-beta.4/GiamSatTaiXe_TrinhHungLoi.apk)** · [Hướng dẫn sử dụng](android/README.md)
 
-Bản thử nghiệm 1.0.0 Beta 3 dùng chung một APK cho ARM và x86, cả 32-bit lẫn 64-bit. Mở tệp trên điện thoại để cài hoặc cập nhật từ Beta 1 hoặc Beta 2. Thử khi xe đang đỗ.
+Bản thử nghiệm 1.0.0 Beta 4 dùng chung một APK cho ARM và x86, cả 32-bit lẫn 64-bit. Mở tệp trên điện thoại để cài hoặc cập nhật từ Beta 1, 2 hoặc 3. Thử khi xe đang đỗ.
 
 Khi mở camera, ứng dụng ưu tiên 30 FPS nếu thiết bị hỗ trợ. **Cam** đo số khung hình camera thu được mỗi giây. **Mặt** đo số lần phân tích khuôn mặt mỗi giây, kể cả khi không tìm thấy mặt. Tốc độ thực tế còn phụ thuộc thiết bị và ánh sáng.
 
@@ -22,6 +22,13 @@ Từ 1.1.2, **FPS** đo tốc độ giao diện nhận ảnh, còn **YOLO** đo 
 Tải một tệp EXE và nhấp đúp để mở. Không cần giải nén thủ công, cài Python hoặc CUDA. Ứng dụng tự mở webcam sau màn hình chào. Lần khởi động đầu tiên có thể mất vài giây để nạp thư viện.
 
 Từ v1.1.0, bản EXE chạy mô hình YOLO11n đã chuyển sang ONNX. Ứng dụng ưu tiên DirectML trên GPU, tự chuyển sang CPU nếu không khởi tạo được GPU hoặc gặp lỗi khi xử lý khung hình. Bản chạy từ mã nguồn vẫn dùng trọng số `best.pt` và PyTorch.
+
+### Điều khiển và đo hiệu năng trên Windows 1.1.4
+
+- **Dừng** giải phóng camera hoặc ngừng video sau khi lưu minh chứng. **Bắt đầu** mở lại webcam. Lịch sử được giữ nguyên.
+- Nhấn **Thông số** trong khung hình để xem EAR, MAR, Yaw và Pitch khi có khuôn mặt. Độ tin cậy trên khung YOLO thuộc về dự đoán của mô hình. Hệ thống còn kiểm tra ngưỡng và thời gian duy trì trước khi tạo sự kiện.
+- Trong **Cài đặt**, thử YOLO 320 hoặc 480 px để giảm tải. Với hai mức này, ứng dụng thu nhỏ khung video hoặc camera có cạnh dài trên 960 px trước khi phân tích. Lưu rồi mở lại nguồn. Mặc định vẫn là 640 px.
+- Nhấn biểu tượng thư mục cạnh **Thông số** để xem hai tệp CSV của mỗi phiên đã kết thúc. [Cách đọc kết quả và chấm cảnh báo](docs/evaluation.md).
 
 ### Dữ liệu và cấu hình của bản EXE
 

@@ -30,7 +30,7 @@ internal class Replay(private val lowMemory: Boolean) {
         if (mirror) canvas.scale(-1f, 1f, output.width / 2f, 0f)
         canvas.scale(ratio, ratio)
         canvas.drawBitmap(bitmap, 0f, 0f, null)
-        marks.draw(canvas, 1.8f / ratio)
+        marks.draw(canvas, 1.8f / ratio, mirror)
         val bytes = ByteArrayOutputStream()
         output.compress(Bitmap.CompressFormat.JPEG, 80, bytes)
         output.recycle()

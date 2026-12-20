@@ -50,6 +50,20 @@ class InterfaceTests(unittest.TestCase):
         self.addCleanup(self.window.preview_timer.stop)
         self.app.processEvents()
 
+    def test_stop_restart_and_live_metrics(self):
+        page = self.window.monitor
+        page.worker.details = "EAR 0.24   MAR 0.10"
+        page.technical.click()
+        self.assertEqual(page.info.text(), page.worker.details)
+        page.session_button.click()
+        page.worker.choose_source.assert_called_once_with(None)
+        page.worker.read_preview.return_value = (None, "Đã dừng", True, (None, None))
+        page.refresh_frame()
+        self.assertTrue(page.preview.image.isNull())
+        self.assertEqual(page.session_button.text(), "Bắt đầu")
+        page.session_button.click()
+        page.worker.choose_source.assert_called_with(page.camera)
+
     def test_window_icon_has_small_and_large_sizes(self):
         sizes = {s.width() for s in self.window.windowIcon().availableSizes()}
         self.assertTrue({16, 32, 48, 256}.issubset(sizes))

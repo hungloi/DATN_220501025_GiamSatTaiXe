@@ -5,7 +5,7 @@ from html import escape
 from time import monotonic
 
 from PySide6.QtCore import Qt, QUrl, Signal
-from PySide6.QtGui import QImage
+from PySide6.QtGui import QDesktopServices, QImage
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtWidgets import (
     QFileDialog, QHBoxLayout, QMenu, QScrollArea, QSizePolicy, QVBoxLayout, QWidget,
@@ -64,6 +64,11 @@ class MonitoringPage(QWidget):
         self.status.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self.status.setWordWrap(True)
         header.addWidget(self.status, 1)
+        self.session_button = button("Dừng", tip="Dừng giám sát và giải phóng nguồn")
+        self.session_button.clicked.connect(self.toggle_session)
+        self.stopped = False
+        self.stop_pending = False
+        header.addWidget(self.session_button)
         self.return_camera = button("Về camera")
         self.return_camera.clicked.connect(self.open_camera)
         self.return_camera.hide()
@@ -91,6 +96,16 @@ class MonitoringPage(QWidget):
         self.belt.hide()
         self.preview.controls.insertWidget(0, self.stamp)
         self.preview.controls.insertWidget(2, self.fps)
+        self.info = label("", "belt")
+        self.info.hide()
+        self.technical = button("Thông số", "video", tip="Hiện EAR, MAR, Yaw và Pitch")
+        self.technical.setCheckable(True)
+        self.technical.toggled.connect(self.refresh_details)
+        self.preview.controls.insertWidget(3, self.technical)
+        reports = button("", "video", "folder", "Mở báo cáo FPS và sự kiện của các phiên đã kết thúc")
+        reports.clicked.connect(self.open_reports)
+        self.preview.controls.insertWidget(4, reports)
+        self.preview.body.insertWidget(self.preview.body.count() - 1, self.info, 0, Qt.AlignLeft)
         self.preview.body.insertWidget(0, self.belt, 0, Qt.AlignRight)
         layout.addWidget(self.preview, 1)
         metrics = Metrics(("Trạng thái tài xế", "Nguồn hình ảnh", "Thời gian giám sát"))
@@ -164,6 +179,28 @@ class MonitoringPage(QWidget):
         self.sound_toggle.setEnabled(False)
         self.sound_toggle.setToolTip(f"Không phát được assets/alert.mp3: {message}")
 
+    def open_reports(self):
+        root = self.store.root / "metrics"
+        root.mkdir(parents=True, exist_ok=True)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(root)))
+
+    def refresh_details(self):
+        text = getattr(self.worker, "details", "")
+        visible = self.technical.isChecked() and bool(text) and isinstance(text, str)
+        self.info.setVisible(visible and not self.preview.image.isNull())
+        if visible:
+            self.info.setText(text)
+
+    def toggle_session(self):
+        if self.stopped:
+            self.open_camera()
+            return
+        self.alert_player.stop()
+        self.stop_pending = True
+        self.session_button.setEnabled(False)
+        self.status.setText("Đang dừng…")
+        self.worker.choose_source(None)
+
     def choose_file(self):
         path, _ = QFileDialog.getOpenFileName(
             self, "Mở video hoặc ảnh", "",
@@ -171,25 +208,31 @@ class MonitoringPage(QWidget):
         )
         if path:
             self.alert_player.stop()
+            self.stop_pending = False
             self.worker.choose_source(path)
             self.source = "Tệp"
             self.camera_heading.setText("Phân tích tệp")
             self.return_camera.show()
 
     def open_camera(self):
+        self.stop_pending = False
         self.worker.choose_source(self.camera)
         self.source = "Webcam"
         self.camera_heading.setText("Camera tài xế")
         self.return_camera.hide()
 
     def refresh_frame(self):
-        if (self.worker.take_sound_alert() and self.sound_toggle.isChecked()
+        if (self.worker.take_sound_alert() and self.session_button.isEnabled() and self.sound_toggle.isChecked()
                 and self.alert_player.playbackState() != QMediaPlayer.PlayingState):
             self.alert_player.setPosition(0)
             self.alert_player.play()
 
         frame, status, clear, (attention, belt) = self.worker.read_preview()
-        if status != self.last_status:
+        if self.stop_pending:
+            if status != "Đã dừng" and not status.startswith("Không nạp được mô hình"):
+                return
+            self.stop_pending = False
+        if clear or status != self.last_status:
             self.last_status = status
             self.set_status(status)
         if clear:
@@ -205,6 +248,8 @@ class MonitoringPage(QWidget):
         if frame is None and not clear:
             return
 
+        if clear:
+            self.info.hide()
         text = FaceAnalysis.STATUS_STYLES[attention][0] if attention else "Chưa có dữ liệu"
         color = "#35ce85" if attention == "Alert" else "#ed9528"
         if attention in (None, "Unknown"):
@@ -221,7 +266,7 @@ class MonitoringPage(QWidget):
         self.started = self.started or now
         elapsed = int(now - self.started)
         self.duration.setText(f"{elapsed // 3600:02}:{elapsed // 60 % 60:02}:{elapsed % 60:02}")
-        self.stamp.setText(datetime.now().strftime("%d/%m/%Y     %H:%M:%S"))
+        self.stamp.setText(datetime.now().strftime("%d/%m/%Y     %H:%M:%S" if self.preview.width() > 720 else "%H:%M:%S"))
         self.frame_times.append(now)
         if now > self.frame_times[0] and not status.startswith("Đã phân tích xong"):
             rate = (len(self.frame_times) - 1) / (now - self.frame_times[0])
@@ -232,23 +277,33 @@ class MonitoringPage(QWidget):
         self.preview.set_image(QImage(
             frame.data, width, height, frame.strides[0], QImage.Format_BGR888,
         ).copy())
+        self.refresh_details()
 
     def set_status(self, status):
         live = status.startswith("●")
         error = status.startswith(("Lỗi", "Không", "Camera đã ngắt"))
-        if live:
+        self.stopped = error or status.startswith(("Đã dừng", "Ảnh", "Đã phân tích xong"))
+        self.session_button.setEnabled(not status.startswith("Không nạp được mô hình"))
+        self.session_button.setText("Bắt đầu" if self.stopped else "Dừng")
+        self.session_button.setToolTip("Bắt đầu giám sát bằng camera" if self.stopped else "Dừng giám sát")
+        if self.stopped:
+            self.return_camera.hide()
+        if status == "Đã dừng":
+            self.source = "—"
+            self.camera_heading.setText("Camera tài xế")
+        elif live:
             self.source = "Webcam"
             self.return_camera.hide()
         elif status.startswith("Ảnh"):
             self.source = "Ảnh"
-            self.return_camera.show()
+            self.return_camera.hide()
         elif status.startswith(("Video", "Đã phân tích xong")):
             self.source = "Video"
-            self.return_camera.show()
+            self.return_camera.setVisible(not self.stopped)
         color = "#35ce85" if live else "#787b90"
         if error:
             color = "#e04d4d"
-            self.return_camera.setVisible(not status.startswith("Không nạp được mô hình"))
+            self.return_camera.hide()
         elif "Thiếu sáng" in status or "Chưa bật" in status:
             color = "#ed9528"
         self.status.setToolTip(status)
