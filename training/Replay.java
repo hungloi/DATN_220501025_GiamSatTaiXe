@@ -8,7 +8,7 @@ class Replay {
     public static void main(String[] args) throws IOException {
         var times = new EnumMap<Behavior, Long>(Behavior.class);
         for (var behavior : Behavior.values()) times.put(behavior, 2000L);
-        var limits = new Limits(times, 1200L, 30., 25., 20., 16., 10000L, 3, .40, .19);
+        var limits = new Limits(times, 1200L, 30., 25., 20., 16., 10000L, 3, .36, .19);
         var tracker = new Tracker(limits);
         var counts = new TreeMap<String,int[]>();
         for (String row : Files.readAllLines(Path.of(args[0]))) {
@@ -19,7 +19,7 @@ class Replay {
             float ear = Float.parseFloat(fields[2]);
             float mar = Float.parseFloat(fields[3]);
             Head face = Float.isNaN(ear) ? null :
-                new Head(ear < .19f, mar > .40f, 0f, 0f, ear, mar, true);
+                new Head(ear < .19f, mar > .36f, 0f, 0f, ear, mar, true);
             for (var event : tracker.update(new Observation(face, Set.of()), now).getConfirmed()) {
                 if (event.getKind() == Behavior.EyesClosed) hits[0]++;
                 if (event.getKind() == Behavior.Yawning) hits[1]++;

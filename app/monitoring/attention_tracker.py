@@ -8,30 +8,50 @@ class AttentionTracker:
         self.turns = deque()
         self.neutral_seen = False
         self.eyes = deque(maxlen=180)
+        self.open_mouth = deque(maxlen=3)
+
+    def yawning(self, mar, time):
+        # Only hold a partial opening after repeated clear readings.
+        limit = self.settings["mar"]
+        if limit != .36:
+            return mar > limit
+        now = round(time * 1000)
+        if not mar > .30 or (self.open_mouth and now < self.open_mouth[-1]):
+            self.open_mouth.clear()
+        while self.open_mouth and now - self.open_mouth[0] > 900:
+            self.open_mouth.popleft()
+        if mar > limit:
+            if not self.open_mouth or now - self.open_mouth[-1] >= 100:
+                self.open_mouth.append(now)
+            return True
+        return len(self.open_mouth) == 3
 
     def eyes_closed(self, ear, time):
         # Sample at most 10 Hz. Do not learn a lower threshold from closed eyes.
-        if self.eyes and not 0 <= time - self.eyes[-1][0] < 1.2:
+        time = round(time * 1000)
+        if self.eyes and not 0 <= time - self.eyes[-1][0] < 1200:
             self.eyes.clear()
-        while self.eyes and time - self.eyes[0][0] > 15:
+        while self.eyes and time - self.eyes[0][0] > 15000:
             self.eyes.popleft()
         limit = self.settings["ear"]
         if limit == .19 and len(self.eyes) >= 10:
             values = sorted(v for _, v, _ in self.eyes)
-            limit = max(limit, min(.235, .74 * values[int(.8 * len(values))]))
+            limit = max(limit, min(.235, .78 * values[int(.8 * len(values))]))
         closed = 0 < ear < limit
         # A short closure fraction only smooths borderline readings.
-        if not closed and limit <= ear < limit + .018:
-            recent = [c for t, _, c in self.eyes if time - t <= 1.5]
-            if len(recent) >= 3 and sum(recent) >= .8 * len(recent):
-                return True
-        if 0 < ear < .55 and (not self.eyes or time - self.eyes[-1][0] >= .1):
+        smoothed = False
+        if self.settings["ear"] == .19 and not closed and limit <= ear < limit + .020:
+            recent = [c for t, _, c in self.eyes if time - t <= 1500]
+            if len(recent) >= 3 and sum(recent) >= .75 * len(recent):
+                smoothed = True
+        if 0 < ear < .55 and (not self.eyes or time - self.eyes[-1][0] >= 100):
             self.eyes.append((time, ear, closed))
-        return closed
+        return closed or smoothed
 
     def update(self, face, distraction_score, time):
         if face is None:
             self.eyes.clear()
+            self.open_mouth.clear()
             self.turn_side = 0
             self.turns.clear()
             self.neutral_seen = False
@@ -40,7 +60,7 @@ class AttentionTracker:
         signals = {}
         if self.eyes_closed(face.ear, time):
             signals["EyesClosed"] = None
-        if face.mar > self.settings["mar"]:
+        if self.yawning(face.mar, time):
             signals["Yawning"] = None
 
         yaw, pitch = face.yaw, face.pitch

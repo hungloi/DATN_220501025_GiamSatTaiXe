@@ -4,6 +4,8 @@ Bản thử nghiệm dùng chung cho Android 7.0 (API 24) trở lên. Tệp `Gia
 
 ## Cài đặt và sử dụng
 
+Beta 7 điều chỉnh nhận diện ngáp và nhắm mắt, đồng bộ màu viền với trạng thái đã lọc. [Kết quả phát lại và giới hạn thử nghiệm](../docs/attention-117.md).
+
 Beta 6 cập nhật ngưỡng ngáp, xử lý mắt theo từng người và lọc gián đoạn ngắn khi thấy điện thoại hay hút thuốc. [Xem số liệu và giới hạn kiểm thử](../docs/comparison-116.md).
 
 Beta 5 dùng 4 trong 5 mẫu để ổn định chỉ báo dây an toàn trên video và camera. Ảnh tĩnh được phân tích riêng. Khi chưa thấy rõ dây, ứng dụng hiển thị “Chưa xác định”. Hai cạnh chéo ở vùng vai có thể gợi ý có dây. Camera không xác minh được khóa cài.

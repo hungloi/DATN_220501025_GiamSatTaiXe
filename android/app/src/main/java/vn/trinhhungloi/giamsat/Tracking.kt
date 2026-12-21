@@ -35,7 +35,7 @@ internal data class State(val signals: Set<Behavior>, val confirmed: List<Eviden
 internal data class Limits(
     val duration: Map<Behavior, Long>, val releaseMs: Long,
     val turnYaw: Double, val turnPitch: Double, val attentionYaw: Double, val attentionPitch: Double,
-    val turnWindow: Long, val turnCount: Int, val mar: Double = .40, val ear: Double = .19,
+    val turnWindow: Long, val turnCount: Int, val mar: Double = .36, val ear: Double = .19,
 )
 
 /** Uses elapsed time, not a fixed frame count, across fast and slow devices. */
@@ -51,26 +51,42 @@ internal class Tracker(private val limits: Limits) {
     private data class Eye(val time: Long, val ratio: Float, val closed: Boolean)
     private val eyes = ArrayDeque<Eye>()
 
+    private val openMouth = ArrayDeque<Long>()
+
+    private fun yawning(face: Head, now: Long): Boolean {
+        if (limits.mar != .36) return face.yawning
+        if (!(face.mar > .30f)) openMouth.clear()
+        while (openMouth.isNotEmpty() && now - openMouth.first() > 900) openMouth.removeFirst()
+        if (face.yawning && face.mar.isFinite() &&
+            (openMouth.isEmpty() || now - openMouth.last() >= 100)) {
+            if (openMouth.size == 3) openMouth.removeFirst()
+            openMouth.addLast(now)
+        }
+        return face.yawning || openMouth.size == 3
+    }
+
     private fun closed(face: Head, now: Long): Boolean {
         while (eyes.isNotEmpty() && now - eyes.first().time > 15000) eyes.removeFirst()
         val ear = face.ear
         if (!ear.isFinite() || ear <= 0f || limits.ear != .19) return face.eyesClosed
         val limit = if (eyes.size >= 10) {
             val values = eyes.map { it.ratio }.sorted()
-            (.74 * values[(.8 * values.size).toInt()]).coerceIn(.19, .235)
+            (.78 * values[(.8 * values.size).toInt()]).coerceIn(.19, .235)
         } else limits.ear
         val low = face.eyesClosed || (face.allowAdaptive && ear < limit)
-        if (!low && face.allowAdaptive && ear >= limit && ear < limit + .018) {
+        var smoothed = false
+        if (!low && face.allowAdaptive && ear >= limit && ear < limit + .020) {
             val recent = eyes.filter { now - it.time <= 1500 }
-            if (recent.size >= 3 && recent.count { it.closed } >= .8 * recent.size) return true
+            if (recent.size >= 3 && recent.count { it.closed } >= .75 * recent.size) smoothed = true
         }
         if (ear < .55f && (eyes.isEmpty() || now - eyes.last().time >= 100))
             eyes.addLast(Eye(now, ear, low))
-        return low
+        return low || smoothed
     }
 
     fun reset() {
         eyes.clear()
+        openMouth.clear()
         runs.clear()
         turns.clear()
         neutral = false
@@ -85,12 +101,13 @@ internal class Tracker(private val limits: Limits) {
         val face = obs.head
         if (face == null) {
             eyes.clear()
+            openMouth.clear()
             turnSide = 0
             turns.clear()
             neutral = false
         } else {
             if (closed(face, now)) signals += Behavior.EyesClosed
-            if (face.yawning) signals += Behavior.Yawning
+            if (yawning(face, now)) signals += Behavior.Yawning
             val yaw = abs(face.yaw)
             val pitch = abs(face.pitch)
             val direction = if (face.yaw > 0) 1 else -1

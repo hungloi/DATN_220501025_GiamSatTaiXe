@@ -91,7 +91,11 @@ def load_settings(directory=APP_DIR):
         for kind, old in (("PhoneUse", .50), ("Smoking", .45)):
             if scores.get(kind) == old:
                 scores[kind] = defaults["event_confidence"][kind]
-        settings["profile_version"] = 2
+        settings["profile_version"] = 3
+    elif settings.get("profile_version") == 2:
+        if settings.get("mar") == .40:
+            settings["mar"] = default_settings()["mar"]
+        settings["profile_version"] = 3
     if FROZEN:
         settings = {**default_settings(), **settings}
     return validate_settings(settings)

@@ -331,7 +331,7 @@ class SettingsPage(QWidget):
         self.brightness_box.setValue(int(settings.get("minimum_center_brightness", 32)))
 
         self.ear_box.setValue(float(settings.get("ear", 0.19)))
-        self.mar_box.setValue(float(settings.get("mar", 0.40)))
+        self.mar_box.setValue(float(settings.get("mar", 0.36)))
         self.yaw_box.setValue(float(settings.get("yaw", 30)))
         self.pitch_box.setValue(float(settings.get("pitch", 25)))
         self.att_yaw_box.setValue(float(settings.get("attention_yaw", 20)))

@@ -26,6 +26,27 @@ class TrackingTest {
         }
     }
 
+    @Test fun yawnHoldNeedsRepeatedOpenReadingsAndExpires() {
+        fun active(t: Long, mar: Float): Boolean {
+            val head = Head(false, mar > .36f, 0f, 0f, ear = .3f, mar = mar)
+            return Behavior.Yawning in tracker.update(Observation(head, emptySet()), t).signals
+        }
+        assertFalse(active(0, .33f))
+        for (t in listOf(100L, 210L, 330L)) assertTrue(active(t, .38f))
+        assertTrue(active(490, .33f))
+        assertFalse(active(1050, .33f))
+        assertFalse(active(1100, .1f))
+        assertFalse(active(1200, .33f))
+    }
+
+    @Test fun narrowEyesAndShortBlinkDoNotConfirm() {
+        for (i in 0..50) {
+            val blink = i in 20..22
+            val head = Head(blink, false, 0f, 0f, if (blink) .12f else .23f, .12f)
+            assertTrue(tracker.update(Observation(head, emptySet()), i * 100L).confirmed.isEmpty())
+        }
+    }
+
     @Test fun measuredRateCountsOnlyDeliveredFrames() {
         for (hz in listOf(7, 15, 30)) {
             val meter = FrameRate()

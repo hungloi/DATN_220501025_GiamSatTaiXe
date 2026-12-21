@@ -165,12 +165,17 @@ internal class Monitor(
 
     private fun analyze(frame: Bitmap, id: Int, source: String, mirror: Boolean, time: Long,
                         file: Boolean = false, photo: Boolean = false, finished: Boolean = false) {
-        val marks = load().analyze(frame, still = photo, live = !file, time = time)
+        val raw = load().analyze(frame, still = photo, live = !file, time = time)
         if (generation != id) return
         if (since == 0L && !file) since = time
         val fps = analysisRate.tick(SystemClock.elapsedRealtime())
         lastFrame = time
-        val state = tracker.update(marks.observation, time)
+        val state = tracker.update(raw.observation, time)
+        // The preview and saved overlays must follow the same filtered signals.
+        val marks = raw.copy(observation = raw.observation.copy(head = raw.observation.head?.copy(
+            eyesClosed = Behavior.EyesClosed in state.signals,
+            yawning = Behavior.Yawning in state.signals
+        )))
         var saved = false
         var failed = false
         if (!photo) {

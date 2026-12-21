@@ -72,6 +72,10 @@ internal class Settings(
                     }
                     custom.remove("profile_version")
                 }
+                if (custom.optInt("profile_version") == 2) {
+                    if (custom.optDouble("mar") == .40) custom.remove("mar")
+                    custom.remove("profile_version")
+                }
                 mergeJson(base, custom)
             }.getOrDefault(base)
             val lowMem = context.getSystemService(ActivityManager::class.java).let {

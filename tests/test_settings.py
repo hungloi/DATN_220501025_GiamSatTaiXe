@@ -50,9 +50,17 @@ class SettingsTests(unittest.TestCase):
             data["event_confidence"].update(PhoneUse=.5, Smoking=.63)
             save_settings(data, base)
             loaded = load_settings(base)
-            self.assertEqual(loaded["mar"], .4)
+            self.assertEqual(loaded["mar"], .36)
             self.assertEqual(loaded["event_confidence"]["PhoneUse"], .3)
             self.assertEqual(loaded["event_confidence"]["Smoking"], .63)
+
+    def test_version_two_preserves_custom_mouth_threshold(self):
+        with TemporaryDirectory() as temp:
+            for old, expected in ((.40, .36), (.45, .45)):
+                save_settings(dict(default_settings(), profile_version=2, mar=old), Path(temp))
+                loaded = load_settings(Path(temp))
+                self.assertEqual(loaded["profile_version"], 3)
+                self.assertEqual(loaded["mar"], expected)
 
     def test_validate_settings_rejects_bad_values(self):
         bad = default_settings()

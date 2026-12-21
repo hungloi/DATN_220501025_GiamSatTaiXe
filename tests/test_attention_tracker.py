@@ -28,6 +28,30 @@ class AttentionTests(unittest.TestCase):
         self.tracker.update(None, None, 2.1)
         self.assertNotIn("EyesClosed", self.tracker.update(face(0, ear=.21), None, 2.2))
 
+    def test_yawn_requires_repeated_readings_to_hold(self):
+        self.tracker.settings["mar"] = .36
+        def active(t, mar):
+            return "Yawning" in self.tracker.update(face(0, mar=mar), None, t)
+        self.assertFalse(active(0, .33))
+        for t in (.1, .21, .33):
+            self.assertTrue(active(t, .38))
+        self.assertTrue(active(.49, .33))
+        self.assertFalse(active(1.05, .33))
+        self.assertFalse(active(1.1, .1))
+        self.assertFalse(active(1.2, .33))
+
+    def test_narrow_eyes_and_short_blink(self):
+        for i in range(51):
+            blink = 20 <= i <= 22
+            obs = face(0, ear=.12 if blink else .23)
+            self.assertEqual("EyesClosed" in self.tracker.update(obs, None, i / 10), blink)
+
+    def test_custom_thresholds_stay_fixed(self):
+        self.tracker.settings.update(ear=.20, mar=.50)
+        for i in range(15):
+            self.tracker.update(face(0, ear=.32, mar=.56), None, i / 10)
+        self.assertEqual(self.tracker.update(face(0, ear=.22, mar=.45), None, 1.5), {})
+
     def turn_flags(self, angles):
         return [
             "RepeatedHeadTurns" in self.tracker.update(face(yaw), None, time)
