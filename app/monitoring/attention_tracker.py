@@ -7,16 +7,38 @@ class AttentionTracker:
         self.turn_side = 0
         self.turns = deque()
         self.neutral_seen = False
+        self.eyes = deque(maxlen=180)
+
+    def eyes_closed(self, ear, time):
+        # Sample at most 10 Hz. Do not learn a lower threshold from closed eyes.
+        if self.eyes and not 0 <= time - self.eyes[-1][0] < 1.2:
+            self.eyes.clear()
+        while self.eyes and time - self.eyes[0][0] > 15:
+            self.eyes.popleft()
+        limit = self.settings["ear"]
+        if limit == .19 and len(self.eyes) >= 10:
+            values = sorted(v for _, v, _ in self.eyes)
+            limit = max(limit, min(.235, .74 * values[int(.8 * len(values))]))
+        closed = 0 < ear < limit
+        # A short closure fraction only smooths borderline readings.
+        if not closed and limit <= ear < limit + .018:
+            recent = [c for t, _, c in self.eyes if time - t <= 1.5]
+            if len(recent) >= 3 and sum(recent) >= .8 * len(recent):
+                return True
+        if 0 < ear < .55 and (not self.eyes or time - self.eyes[-1][0] >= .1):
+            self.eyes.append((time, ear, closed))
+        return closed
 
     def update(self, face, distraction_score, time):
         if face is None:
+            self.eyes.clear()
             self.turn_side = 0
             self.turns.clear()
             self.neutral_seen = False
             return {}
 
         signals = {}
-        if face.ear < self.settings["ear"]:
+        if self.eyes_closed(face.ear, time):
             signals["EyesClosed"] = None
         if face.mar > self.settings["mar"]:
             signals["Yawning"] = None

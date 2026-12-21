@@ -83,6 +83,15 @@ def default_settings():
 def load_settings(directory=APP_DIR):
     path = directory / "config" / "monitoring.json"
     settings = json.loads(path.read_text(encoding="utf-8-sig"))
+    if settings.get("profile_version", 1) == 1:
+        defaults = default_settings()
+        if settings.get("mar") == .55:
+            settings["mar"] = defaults["mar"]
+        scores = settings.get("event_confidence", {})
+        for kind, old in (("PhoneUse", .50), ("Smoking", .45)):
+            if scores.get(kind) == old:
+                scores[kind] = defaults["event_confidence"][kind]
+        settings["profile_version"] = 2
     if FROZEN:
         settings = {**default_settings(), **settings}
     return validate_settings(settings)

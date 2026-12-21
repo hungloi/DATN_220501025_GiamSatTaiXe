@@ -4,6 +4,28 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TrackingTest {
+    @Test fun adaptiveEyeLimitResetsAndRespectsOpenProbability() {
+        val open = Head(false, false, 0f, 0f, ear = .31f)
+        val low = open.copy(ear = .21f)
+        for (i in 0..12) tracker.update(Observation(open, emptySet()), i * 150L)
+        fun closed(head: Head, time: Long) = Behavior.EyesClosed in
+            tracker.update(Observation(head, emptySet()), time).signals
+        assertTrue(closed(low, 2000))
+        assertFalse(closed(low.copy(allowAdaptive = false), 2100))
+        tracker.update(missing, 2200)
+        assertFalse(closed(low, 2300))
+    }
+
+    @Test fun shortObjectDropoutDoesNotCountAsEvidence() {
+        for (kind in listOf(Behavior.PhoneUse, Behavior.Smoking)) {
+            tracker.reset()
+            val obs = Observation(null, setOf(kind))
+            for (t in listOf(0L, 700L, 900L, 1100L, 2000L))
+                assertTrue(tracker.update(if (t == 900L) missing else obs, t).confirmed.isEmpty())
+            assertEquals(kind, tracker.update(obs, 2200).confirmed.single().kind)
+        }
+    }
+
     @Test fun measuredRateCountsOnlyDeliveredFrames() {
         for (hz in listOf(7, 15, 30)) {
             val meter = FrameRate()

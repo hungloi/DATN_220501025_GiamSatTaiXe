@@ -4,6 +4,13 @@ from app.monitoring.event_processor import EventProcessor
 
 
 class EventProcessorTests(unittest.TestCase):
+    def test_object_dropouts_do_not_count_as_evidence(self):
+        for kind in ("PhoneUse", "Smoking"):
+            processor = EventProcessor({kind: 1.5}, 1.2)
+            for t in (0, .5, .7, .9, 1.5):
+                self.assertFalse(list(processor.update({} if t == .7 else {kind: .7}, t)))
+            self.assertEqual(len(list(processor.update({kind: .7}, 1.8))), 1)
+
     def test_timing_scenarios(self):
         from training.check_scenarios import scenarios
         for kind, hz, expected, actual in scenarios():

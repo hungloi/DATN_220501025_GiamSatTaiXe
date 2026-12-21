@@ -21,6 +21,13 @@ class AttentionTests(unittest.TestCase):
             "head_turn_count": 2,
         })
 
+    def test_adaptive_eye_threshold_resets_after_face_loss(self):
+        for i in range(13):
+            self.tracker.update(face(0, ear=.31), None, i * .15)
+        self.assertIn("EyesClosed", self.tracker.update(face(0, ear=.21), None, 2))
+        self.tracker.update(None, None, 2.1)
+        self.assertNotIn("EyesClosed", self.tracker.update(face(0, ear=.21), None, 2.2))
+
     def turn_flags(self, angles):
         return [
             "RepeatedHeadTurns" in self.tracker.update(face(yaw), None, time)

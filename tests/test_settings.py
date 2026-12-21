@@ -41,6 +41,19 @@ class SettingsTests(unittest.TestCase):
                 os.environ.pop("TELEGRAM_CHAT_ID", None)
                 self.assertEqual(telegram_credentials(base), ("123:abc", "999"))
 
+    def test_migrate_only_old_defaults(self):
+        with TemporaryDirectory() as temp:
+            base = Path(temp)
+            data = default_settings()
+            del data["profile_version"]
+            data["mar"] = .55
+            data["event_confidence"].update(PhoneUse=.5, Smoking=.63)
+            save_settings(data, base)
+            loaded = load_settings(base)
+            self.assertEqual(loaded["mar"], .4)
+            self.assertEqual(loaded["event_confidence"]["PhoneUse"], .3)
+            self.assertEqual(loaded["event_confidence"]["Smoking"], .63)
+
     def test_validate_settings_rejects_bad_values(self):
         bad = default_settings()
         bad["ear"] = 0

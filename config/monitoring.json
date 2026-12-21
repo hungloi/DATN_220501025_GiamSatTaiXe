@@ -7,7 +7,8 @@
   "minimum_center_brightness": 32,
   "face_confidence": 0.5,
   "ear": 0.19,
-  "mar": 0.55,
+  "mar": 0.40,
+  "profile_version": 2,
   "yaw": 30,
   "pitch": 25,
   "attention_yaw": 20,
@@ -19,8 +20,8 @@
   "clip_after": 5,
   "telegram_for_videos": false,
   "event_confidence": {
-    "PhoneUse": 0.5,
-    "Smoking": 0.45,
+    "PhoneUse": 0.30,
+    "Smoking": 0.30,
     "Drinking": 0.45,
     "Eating": 0.45,
     "Distracted": 0.6

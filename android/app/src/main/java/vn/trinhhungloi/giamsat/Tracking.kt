@@ -28,14 +28,14 @@ internal enum class Behavior(val title: String) {
 
 internal data class Evidence(val kind: Behavior, val durationMs: Long)
 internal data class Head(val eyesClosed: Boolean, val yawning: Boolean, val yaw: Float, val pitch: Float,
-                         val ear: Float = Float.NaN, val mar: Float = Float.NaN)
+                         val ear: Float = Float.NaN, val mar: Float = Float.NaN, val allowAdaptive: Boolean = true)
 internal data class Observation(val head: Head?, val actions: Set<Behavior>)
 internal data class State(val signals: Set<Behavior>, val confirmed: List<Evidence>)
 
 internal data class Limits(
     val duration: Map<Behavior, Long>, val releaseMs: Long,
     val turnYaw: Double, val turnPitch: Double, val attentionYaw: Double, val attentionPitch: Double,
-    val turnWindow: Long, val turnCount: Int, val mar: Double = .55,
+    val turnWindow: Long, val turnCount: Int, val mar: Double = .40, val ear: Double = .19,
 )
 
 /** Uses elapsed time, not a fixed frame count, across fast and slow devices. */
@@ -48,7 +48,29 @@ internal class Tracker(private val limits: Limits) {
     private var turnSide = 0
     private var lastFrame = -1L
 
+    private data class Eye(val time: Long, val ratio: Float, val closed: Boolean)
+    private val eyes = ArrayDeque<Eye>()
+
+    private fun closed(face: Head, now: Long): Boolean {
+        while (eyes.isNotEmpty() && now - eyes.first().time > 15000) eyes.removeFirst()
+        val ear = face.ear
+        if (!ear.isFinite() || ear <= 0f || limits.ear != .19) return face.eyesClosed
+        val limit = if (eyes.size >= 10) {
+            val values = eyes.map { it.ratio }.sorted()
+            (.74 * values[(.8 * values.size).toInt()]).coerceIn(.19, .235)
+        } else limits.ear
+        val low = face.eyesClosed || (face.allowAdaptive && ear < limit)
+        if (!low && face.allowAdaptive && ear >= limit && ear < limit + .018) {
+            val recent = eyes.filter { now - it.time <= 1500 }
+            if (recent.size >= 3 && recent.count { it.closed } >= .8 * recent.size) return true
+        }
+        if (ear < .55f && (eyes.isEmpty() || now - eyes.last().time >= 100))
+            eyes.addLast(Eye(now, ear, low))
+        return low
+    }
+
     fun reset() {
+        eyes.clear()
         runs.clear()
         turns.clear()
         neutral = false
@@ -62,11 +84,12 @@ internal class Tracker(private val limits: Limits) {
         val signals = linkedSetOf<Behavior>()
         val face = obs.head
         if (face == null) {
+            eyes.clear()
             turnSide = 0
             turns.clear()
             neutral = false
         } else {
-            if (face.eyesClosed) signals += Behavior.EyesClosed
+            if (closed(face, now)) signals += Behavior.EyesClosed
             if (face.yawning) signals += Behavior.Yawning
             val yaw = abs(face.yaw)
             val pitch = abs(face.pitch)
@@ -97,6 +120,7 @@ internal class Tracker(private val limits: Limits) {
             if (now - run.last >= limits.releaseMs) return@removeAll true
             if (run.saved) return@removeAll false
             val grace = when {
+                kind == Behavior.PhoneUse || kind == Behavior.Smoking -> 250L
                 kind == Behavior.Drinking && Behavior.Yawning !in signals -> 320L
                 kind == Behavior.Yawning && face != null &&
                     (face.yawning || face.mar >= limits.mar * .5) -> 750L

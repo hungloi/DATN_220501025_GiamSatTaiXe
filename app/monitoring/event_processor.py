@@ -36,9 +36,13 @@ class EventProcessor:
             if state.confirmed:
                 continue
             # Bridge brief occlusions, but never count missing samples as evidence.
-            grace = .32 if kind == "Drinking" and "Yawning" not in signals else (
-                .75 if kind == "Yawning" and mouth_open else 0
-            )
+            grace = 0
+            if kind in ("PhoneUse", "Smoking"):
+                grace = .25
+            elif kind == "Drinking" and "Yawning" not in signals:
+                grace = .32
+            elif kind == "Yawning" and mouth_open:
+                grace = .75
             if kind not in signals and state.missing_since is None:
                 state.missing_since = time
             if state.missing_since is not None:

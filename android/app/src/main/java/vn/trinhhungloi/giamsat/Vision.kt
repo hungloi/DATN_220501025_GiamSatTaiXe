@@ -38,7 +38,7 @@ internal class Settings(
         Behavior.entries.associateWith { (cfg.getJSONObject("confirm_seconds").getDouble(it.name) * 1000).toLong() },
         sec("release_seconds"), cfg.getDouble("yaw"), cfg.getDouble("pitch"),
         cfg.getDouble("attention_yaw"), cfg.getDouble("attention_pitch"),
-        sec("head_turn_window"), cfg.getInt("head_turn_count"), cfg.getDouble("mar")
+        sec("head_turn_window"), cfg.getInt("head_turn_count"), cfg.getDouble("mar"), cfg.getDouble("ear")
     )
     val confidence = cfg.getDouble("confidence").toFloat()
     val ear = cfg.getDouble("ear")
@@ -64,6 +64,14 @@ internal class Settings(
             val saved = prefs.getString(KEY_CONFIG, null)
             val merged = if (saved.isNullOrBlank()) base else runCatching {
                 val custom = JSONObject(saved)
+                if (custom.optInt("profile_version", 1) == 1) {
+                    if (custom.optDouble("mar") == .55) custom.remove("mar")
+                    custom.optJSONObject("event_confidence")?.apply {
+                        if (optDouble("PhoneUse") == .50) put("PhoneUse", base.getJSONObject("event_confidence").getDouble("PhoneUse"))
+                        if (optDouble("Smoking") == .45) put("Smoking", base.getJSONObject("event_confidence").getDouble("Smoking"))
+                    }
+                    custom.remove("profile_version")
+                }
                 mergeJson(base, custom)
             }.getOrDefault(base)
             val lowMem = context.getSystemService(ActivityManager::class.java).let {
@@ -388,7 +396,7 @@ internal class Vision(context: Context, @Volatile private var settings: Settings
                 if (width > 2f) distance(top[top.size / 2], bottom[bottom.size / 2]) / width else Float.NaN
             } else Float.NaN
             Head(closed, mar > settings.mar, it.headEulerAngleY, it.headEulerAngleX,
-                (ratio(eyes[0]) + ratio(eyes[1])) / 2, mar)
+                (ratio(eyes[0]) + ratio(eyes[1])) / 2, mar, probs.none { p -> p >= .65f })
         }
         // A phone on an empty seat is not evidence of a driver's behaviour.
         // Avoid spending CPU on object detection until a face is in view.
