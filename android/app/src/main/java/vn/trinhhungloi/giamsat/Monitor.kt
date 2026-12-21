@@ -165,7 +165,7 @@ internal class Monitor(
 
     private fun analyze(frame: Bitmap, id: Int, source: String, mirror: Boolean, time: Long,
                         file: Boolean = false, photo: Boolean = false, finished: Boolean = false) {
-        val marks = load().analyze(frame, still = photo, live = !file)
+        val marks = load().analyze(frame, still = photo, live = !file, time = time)
         if (generation != id) return
         if (since == 0L && !file) since = time
         val fps = analysisRate.tick(SystemClock.elapsedRealtime())

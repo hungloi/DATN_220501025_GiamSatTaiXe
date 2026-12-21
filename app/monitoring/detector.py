@@ -84,18 +84,18 @@ class DriverDetector:
             if item.confidence >= threshold:
                 signals[item.kind] = max(item.confidence, signals.get(item.kind, 0.0))
 
-            # Face landmarks replace only the auxiliary face/seatbelt indicators.
-            if face_overlay and item.kind in ("Drowsy", "Seatbelt"):
+            # The preview badge shows the filtered belt state, even without a face.
+            if item.kind == "Seatbelt" or (face_overlay and item.kind == "Drowsy"):
                 continue
             if image is None:
                 image = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
                 draw = ImageDraw.Draw(image)
             x1, y1, x2, y2 = map(round, item.bounds)
-            color = {"Seatbelt": "#7fdbab", "Distracted": "#81d9ef", "PhoneUse": "#f69191"}.get(
+            color = {"Distracted": "#81d9ef", "PhoneUse": "#f69191"}.get(
                 item.kind, "#f2be80",
             )
             draw.rectangle((x1, y1, x2, y2), outline=color, width=2)
-            text = "Đã thắt dây" if item.kind == "Seatbelt" else LABELS.get(item.kind, item.kind)
+            text = LABELS.get(item.kind, item.kind)
             text += f" {item.confidence:.0%}"
             label_width = min(width, round(draw.textlength(text, font=self.font)) + 10)
             x = max(0, min(x1, width - label_width))

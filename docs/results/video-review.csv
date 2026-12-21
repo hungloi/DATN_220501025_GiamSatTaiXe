@@ -1,0 +1,12 @@
+case,kind,seconds,expected,correct,missed,duplicate,false_alerts,confirmed_s,unscored,dark_frames,source_sha256
+A,Drinking,30.5997,1,0,1,0,0,,HeadTurn RepeatedHeadTurns,0,a44f44ba2a1dfd3e61f229683b5902bd0d7b78df0451666d264122e762e34c06
+A,EyesClosed,30.5997,1,1,0,0,0,EyesClosed@6.5595,HeadTurn RepeatedHeadTurns,0,a44f44ba2a1dfd3e61f229683b5902bd0d7b78df0451666d264122e762e34c06
+A,PhoneUse,30.5997,1,1,0,0,0,PhoneUse@29.8006,HeadTurn RepeatedHeadTurns,0,a44f44ba2a1dfd3e61f229683b5902bd0d7b78df0451666d264122e762e34c06
+B,Yawning,59.6,3,2,1,0,0,Yawning@32.48 Yawning@52.44,RepeatedHeadTurns Drinking RepeatedHeadTurns,0,4878552459cd58f7f0e2366e235960089d31bda81410d4714aed47bc18e24db0
+N1,all,3.12,0,0,0,0,0,,,0,a59ac65f87fd32fcb13188492ba3fe3cc7a67c597e711d141ac38c30b6adfff8
+N2,all,13.44,0,0,0,0,0,,,0,4878552459cd58f7f0e2366e235960089d31bda81410d4714aed47bc18e24db0
+N3,all,6.24,0,0,0,0,0,,,0,4878552459cd58f7f0e2366e235960089d31bda81410d4714aed47bc18e24db0
+N4,all,6.72,0,0,0,0,0,,,0,4878552459cd58f7f0e2366e235960089d31bda81410d4714aed47bc18e24db0
+N5,all,4.32,0,0,0,0,0,,,0,4878552459cd58f7f0e2366e235960089d31bda81410d4714aed47bc18e24db0
+N6,all,3.36,0,0,0,0,1,HeadTurn@3.16,,0,010091fe5fd6de5f9bd9a19b9c920e1c6026e6c71abdb01accc7f158e6e26673
+N7,all,4.32,0,0,0,0,0,,,0,010091fe5fd6de5f9bd9a19b9c920e1c6026e6c71abdb01accc7f158e6e26673

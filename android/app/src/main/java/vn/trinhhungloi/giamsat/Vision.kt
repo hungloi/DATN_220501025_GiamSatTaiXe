@@ -38,7 +38,7 @@ internal class Settings(
         Behavior.entries.associateWith { (cfg.getJSONObject("confirm_seconds").getDouble(it.name) * 1000).toLong() },
         sec("release_seconds"), cfg.getDouble("yaw"), cfg.getDouble("pitch"),
         cfg.getDouble("attention_yaw"), cfg.getDouble("attention_pitch"),
-        sec("head_turn_window"), cfg.getInt("head_turn_count")
+        sec("head_turn_window"), cfg.getInt("head_turn_count"), cfg.getDouble("mar")
     )
     val confidence = cfg.getDouble("confidence").toFloat()
     val ear = cfg.getDouble("ear")
@@ -176,7 +176,8 @@ private class Yolo(context: Context, @Volatile private var settings: Settings) :
 
 internal data class Marks(
     val width: Int, val height: Int, val bounds: RectF?, val eyes: List<List<PointF>>,
-    val mouth: List<PointF>, val boxes: List<Box>, val observation: Observation, val warning: String?
+    val mouth: List<PointF>, val boxes: List<Box>, val observation: Observation, val warning: String?,
+    val belt: Belt = Belt.UNKNOWN
 ) {
     fun draw(canvas: Canvas, scale: Float, mirror: Boolean = false) {
         val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -211,9 +212,8 @@ internal data class Marks(
         for (eye in eyes) outline(eye, head?.eyesClosed == true)
         outline(mouth, head?.yawning == true)
         for (box in boxes) {
-            val name = Behavior.entries.find { it.name == box.label }?.title
-                ?: if (box.label == "Seatbelt") "Dây an toàn" else continue
-            pen.color = if (box.label == "Seatbelt") green else 0xffffb552.toInt()
+            val name = Behavior.entries.find { it.name == box.label }?.title ?: continue
+            pen.color = 0xffffb552.toInt()
             canvas.drawRoundRect(box.l, box.t, box.r, box.b, 6f, 6f, pen)
             val title = "$name ${kotlin.math.round(box.conf * 100).toInt()}%"
             val font = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -312,7 +312,10 @@ internal class Vision(context: Context, @Volatile private var settings: Settings
         objects.execute { yolo?.updateSettings(next) }
     }
 
+    private val beltTracker = BeltTracker()
+
     fun resetLive() {
+        beltTracker.reset()
         usable = false
         latest = null
     }
@@ -358,7 +361,8 @@ internal class Vision(context: Context, @Volatile private var settings: Settings
         return if (now - result.taken <= 350) result else Detection(now, emptyList(), false)
     }
 
-    fun analyze(image: Bitmap, still: Boolean = false, live: Boolean = false): Marks {
+    fun analyze(image: Bitmap, still: Boolean = false, live: Boolean = false,
+                time: Long = SystemClock.elapsedRealtime()): Marks {
         var faceOk = detector != null
         val located = try {
             locate(image, still)
@@ -405,8 +409,14 @@ internal class Vision(context: Context, @Volatile private var settings: Settings
             else -> null
         }
         val bounds = face?.boundingBox?.let { RectF(it).apply { offset(dx, dy) } }
+        val belt = if (bounds == null) Belt.UNKNOWN else beltTracker.update(
+            time, still, boxes.filter { it.label == "Seatbelt" }.maxOfOrNull { it.conf } ?: 0f
+        ) {
+            shoulderStripe(image.width, image.height, bounds.centerX(), bounds.bottom,
+                bounds.width(), image::getPixel)
+        }
         return Marks(image.width, image.height, bounds, eyes, mouth, boxes,
-            Observation(head, actions), warning)
+            Observation(head, actions), warning, belt)
     }
 
     override fun close() {

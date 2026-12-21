@@ -20,6 +20,35 @@ class TrackingTest {
     private val sleepy = Observation(Head(true, false, 0f, 0f), emptySet())
     private val missing = Observation(null, emptySet())
 
+    @Test fun yawnBridgesPartialClosureWithoutCountingTheGap() {
+        val open = Observation(Head(false, true, 0f, 0f, mar = .8f), setOf(Behavior.Drinking))
+        val partial = Observation(Head(false, false, 0f, 0f, mar = .35f), emptySet())
+        assertFalse(Behavior.Drinking in tracker.update(open, 0).signals)
+        tracker.update(open, 900)
+        tracker.update(partial, 1000)
+        tracker.update(open, 1600)
+        assertTrue(tracker.update(open, 2100).confirmed.isEmpty())
+        assertEquals(Behavior.Yawning, tracker.update(open, 2600).confirmed.single().kind)
+    }
+
+    @Test fun drinkingNeedsEnoughVisibleTime() {
+        val cup = Observation(Head(false, false, 0f, 0f), setOf(Behavior.Drinking))
+        tracker.update(cup, 0)
+        tracker.update(cup, 900)
+        tracker.update(missing, 1000)
+        tracker.update(cup, 1200)
+        assertTrue(tracker.update(cup, 2000).confirmed.isEmpty())
+        assertEquals(Behavior.Drinking, tracker.update(cup, 2200).confirmed.single().kind)
+    }
+
+    @Test fun sustainedTurnRequiresClearCrossing() {
+        fun pose(yaw: Float) = Observation(Head(false, false, yaw, 0f), emptySet())
+        assertFalse(Behavior.HeadTurn in tracker.update(pose(31f), 0).signals)
+        assertTrue(Behavior.HeadTurn in tracker.update(pose(35f), 100).signals)
+        assertTrue(Behavior.HeadTurn in tracker.update(pose(31f), 200).signals)
+        assertFalse(Behavior.HeadTurn in tracker.update(pose(29f), 300).signals)
+    }
+
     @Test fun slowFramesConfirmOnce() {
         assertTrue(tracker.update(sleepy, 0).confirmed.isEmpty())
         assertTrue(tracker.update(sleepy, 1050).confirmed.isEmpty())

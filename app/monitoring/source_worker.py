@@ -16,6 +16,7 @@ from app.monitoring.event_processor import EventProcessor
 from app.monitoring.evidence_recorder import EvidenceRecorder
 from app.monitoring.face_analysis import FaceAnalysis
 from app.monitoring.live_detector import LiveDetector
+from app.monitoring.seatbelt import BeltTracker
 from app.monitoring.performance import SessionMetrics
 
 LOGGER = logging.getLogger(__name__)
@@ -130,22 +131,25 @@ class SourceWorker(Thread):
         finally:
             notifier.close()
 
-    def analyze_frame(self, frame, detector, face, tracker, position, monitor):
+    def analyze_frame(self, frame, detector, face, tracker, position, monitor, belt_tracker):
         observation = face.analyze(frame) if face is not None else None
+        self.mouth_open = observation is not None and observation.mar >= self.settings["mar"] * .5
         self.details = observation.summary() if observation else ""
         predictions, preview = detector.predict(
             frame, monitor=monitor, face_overlay=observation is not None,
         )
         signals = tracker.update(observation, predictions.get("Distracted"), position)
         for kind in (*FaceAnalysis.ACTIVITIES, "Seatbelt"):
+            if kind == "Drinking" and "Yawning" in signals:
+                continue
             if kind in predictions:
                 signals[kind] = predictions[kind]
-        belt = FaceAnalysis.belt_state(observation, frame.shape, signals.get("Seatbelt"))
+        belt = belt_tracker.update(frame, observation, signals.get("Seatbelt"), position, monitor)
 
         if observation is not None:
             if preview is frame:
                 preview = frame.copy()
-            face.draw_overlay(preview, observation, signals, belt)
+            face.draw_overlay(preview, observation, signals)
         attention = FaceAnalysis.face_states(observation, signals)[0]
         if attention in ("Alert", "Unknown"):
             attention = next((kind for kind in FaceAnalysis.ACTIVITIES if kind in signals), attention)
@@ -172,6 +176,7 @@ class SourceWorker(Thread):
             try:
                 preview, _, states = self.analyze_frame(
                     frame, detector, face, AttentionTracker(self.settings), 0, monitor=False,
+                    belt_tracker=BeltTracker(),
                 )
             finally:
                 if face is not None:
@@ -186,6 +191,7 @@ class SourceWorker(Thread):
             self.store, self.settings["clip_before"], self.settings["clip_after"],
         )
         tracker = AttentionTracker(self.settings)
+        belt_tracker = BeltTracker()
         processor = EventProcessor(
             self.settings["confirm_seconds"], self.settings["release_seconds"],
         )
@@ -248,6 +254,7 @@ class SourceWorker(Thread):
                     if live_detector is not None:
                         live_detector.reset()
                     tracker.update(None, None, position)
+                    belt_tracker = BeltTracker()
                     self.details = ""
                     processor.reset()
                     preview, signals, states = frame, {}, (None, None)
@@ -255,6 +262,7 @@ class SourceWorker(Thread):
                 else:
                     preview, signals, states = self.analyze_frame(
                         frame, live_detector or detector, face, tracker, position, monitor=True,
+                        belt_tracker=belt_tracker,
                     )
 
                 if live_detector is not None:
@@ -266,7 +274,7 @@ class SourceWorker(Thread):
                 inferred = live_detector.completed if live else inferred + int(not dark)
                 self.metrics.record(original_shape, dark, inferred)
                 recorder.sample(preview, position)
-                for event in processor.update(signals, position):
+                for event in processor.update(signals, position, mouth_open=not dark and self.mouth_open):
                     event_id = uuid4().hex
                     row = {
                         "id": event_id,

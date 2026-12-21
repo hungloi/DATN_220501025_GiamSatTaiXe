@@ -22,7 +22,7 @@ class FaceOverlayTests(unittest.TestCase):
 
     def render(self, signals):
         frame = np.zeros((320, 320, 3), dtype=np.uint8)
-        self.face.draw_overlay(frame, self.observation, signals, "unknown")
+        self.face.draw_overlay(frame, self.observation, signals)
         return frame
 
     def test_eye_and_lip_contours_visible_without_alerts(self):

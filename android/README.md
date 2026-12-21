@@ -4,6 +4,10 @@ Bản thử nghiệm dùng chung cho Android 7.0 (API 24) trở lên. Tệp `Gia
 
 ## Cài đặt và sử dụng
 
+Beta 5 dùng 4 trong 5 mẫu để ổn định chỉ báo dây an toàn trên video và camera. Ảnh tĩnh được phân tích riêng. Khi chưa thấy rõ dây, ứng dụng hiển thị “Chưa xác định”. Hai cạnh chéo ở vùng vai có thể gợi ý có dây. Camera không xác minh được khóa cài.
+
+Beta 5 cũng lọc dao động nhỏ khi bắt đầu quay đầu, bỏ qua các đoạn ngắn mất tín hiệu khi uống nước hoặc ngáp và trừ các đoạn đó khi tính thời lượng. Khi đang nhận diện ngáp, bộ xác nhận tạm bỏ qua dự đoán uống nước.
+
 1. Chép APK đã ký vào điện thoại và mở tệp. Nếu Android hỏi quyền cài ứng dụng từ nguồn này, chỉ cấp khi bạn đã xác nhận đúng nguồn và tệp. Có thể tắt quyền đó sau khi cài.
 2. Mở **Giám sát tài xế**, cho phép dùng camera khi ứng dụng đang mở. Có thể chọn **Mở ảnh / video** nếu không có camera.
 3. Thử lúc xe đang đỗ. Chọn camera bằng nút hai mũi tên. Đặt điện thoại cố định sao cho thấy rõ mặt, mắt, miệng và thân trên. Khi chuyển sang tab khác hoặc đưa ứng dụng xuống nền, camera dừng.

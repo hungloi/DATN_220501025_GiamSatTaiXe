@@ -33,6 +33,11 @@ class AttentionTests(unittest.TestCase):
             [False, False, False, True, False],
         )
 
+    def test_head_turn_entry_has_noise_margin(self):
+        states = ["HeadTurn" in self.tracker.update(face(y), None, i / 25)
+                  for i, y in enumerate((31, 34, 31, 29, -31, -36))]
+        self.assertEqual(states, [False, True, True, False, False, True])
+
     def test_opposite_turn_counts_without_neutral_frame(self):
         self.assertEqual(
             self.turn_flags([0, 34, -34]),

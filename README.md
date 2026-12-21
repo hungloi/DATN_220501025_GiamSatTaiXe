@@ -3,13 +3,15 @@
 Hệ thống giám sát và cảnh báo các hành vi không an toàn của tài xế
 Trịnh Hưng Lợi · MSSV 220501025
 
+[Minh chứng đối chiếu đề cương trên Windows](docs/verification.md) · [Hướng dẫn đo và chấm sự kiện](docs/evaluation.md)
+
 Ứng dụng dùng YOLO11n để nhận diện hành vi từ camera, video và ảnh. Bản Windows dùng Python, PySide6 và MediaPipe Face Mesh. Bản Android dùng Kotlin, CameraX, ML Kit và ONNX Runtime.
 
 ## Tải ứng dụng cho Android 7.0 trở lên
 
-**[Tải GiamSatTaiXe_TrinhHungLoi.apk · Android Beta 3](https://github.com/hungloi/DATN_220501025_GiamSatTaiXe/releases/download/android-v1.0.0-beta.4/GiamSatTaiXe_TrinhHungLoi.apk)** · [Hướng dẫn sử dụng](android/README.md)
+**[Tải GiamSatTaiXe_TrinhHungLoi.apk · Android Beta 5](https://github.com/hungloi/DATN_220501025_GiamSatTaiXe/releases/download/android-v1.0.0-beta.5/GiamSatTaiXe_TrinhHungLoi.apk)** · [Hướng dẫn sử dụng](android/README.md)
 
-Bản thử nghiệm 1.0.0 Beta 4 dùng chung một APK cho ARM và x86, cả 32-bit lẫn 64-bit. Mở tệp trên điện thoại để cài hoặc cập nhật từ Beta 1, 2 hoặc 3. Thử khi xe đang đỗ.
+Bản thử nghiệm 1.0.0 Beta 5 dùng chung một APK cho ARM và x86, cả 32-bit lẫn 64-bit. Mở tệp trên điện thoại để cài hoặc cập nhật từ Beta 1 đến 4. Thử khi xe đang đỗ.
 
 Khi mở camera, ứng dụng ưu tiên 30 FPS nếu thiết bị hỗ trợ. **Cam** đo số khung hình camera thu được mỗi giây. **Mặt** đo số lần phân tích khuôn mặt mỗi giây, kể cả khi không tìm thấy mặt. Tốc độ thực tế còn phụ thuộc thiết bị và ánh sáng.
 
@@ -19,11 +21,19 @@ Khi mở camera, ứng dụng ưu tiên 30 FPS nếu thiết bị hỗ trợ. **
 
 Từ 1.1.2, **FPS** đo tốc độ giao diện nhận ảnh, còn **YOLO** đo số lần nhận diện vật thể mỗi giây. Cả Windows và Android đều chạy YOLO riêng khi dùng camera, bỏ qua kết quả quá 350 ms để tránh hiển thị khung nhận diện cũ. Khi phân tích tệp, mỗi ảnh được xử lý với kết quả tương ứng.
 
+### Dây an toàn trên Windows và Android
+
+- **Nhìn thấy dây an toàn** khi YOLO phát hiện dây với độ tin cậy từ 50%. Camera không xác minh được chốt khóa.
+- **Có dấu hiệu dây an toàn** khi vùng vai và ngực có hai cạnh chéo gần song song giống dây. Quai túi hoặc họa tiết áo cũng có thể tạo ra dấu hiệu này.
+- **Dây an toàn · Chưa xác định** khi thiếu bằng chứng. Không dùng trạng thái này để kết luận tài xế vi phạm.
+
+Với webcam và video, chương trình lấy mẫu cách nhau ít nhất 0,2 giây và cần ít nhất 4 mẫu ủng hộ trong 5 mẫu gần nhất. Khi mất tín hiệu ngắn, kết quả được giữ tối đa một giây sau lần đủ bằng chứng gần nhất. Khi thiếu sáng hoặc đổi nguồn, bộ lọc được đặt lại. Ảnh tĩnh được xét riêng từng ảnh.
+
 Tải một tệp EXE và nhấp đúp để mở. Không cần giải nén thủ công, cài Python hoặc CUDA. Ứng dụng tự mở webcam sau màn hình chào. Lần khởi động đầu tiên có thể mất vài giây để nạp thư viện.
 
 Từ v1.1.0, bản EXE chạy mô hình YOLO11n đã chuyển sang ONNX. Ứng dụng ưu tiên DirectML trên GPU, tự chuyển sang CPU nếu không khởi tạo được GPU hoặc gặp lỗi khi xử lý khung hình. Bản chạy từ mã nguồn vẫn dùng trọng số `best.pt` và PyTorch.
 
-### Điều khiển và đo hiệu năng trên Windows 1.1.4
+### Điều khiển và đo hiệu năng trên Windows 1.1.5
 
 - **Dừng** giải phóng camera hoặc ngừng video sau khi lưu minh chứng. **Bắt đầu** mở lại webcam. Lịch sử được giữ nguyên.
 - Nhấn **Thông số** trong khung hình để xem EAR, MAR, Yaw và Pitch khi có khuôn mặt. Độ tin cậy trên khung YOLO thuộc về dự đoán của mô hình. Hệ thống còn kiểm tra ngưỡng và thời gian duy trì trước khi tạo sự kiện.

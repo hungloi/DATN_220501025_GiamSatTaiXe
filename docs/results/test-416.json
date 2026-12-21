@@ -1,0 +1,21 @@
+{
+  "weights_sha256": "16ccb57be7cfb9770b3c2b8d01116d0d94287713d4987c56cb839739739ac7a1",
+  "f1_confidence": 0.44244244244244246,
+  "classes": [
+    "Distracted",
+    "Drinking",
+    "Drowsy",
+    "Eating",
+    "PhoneUse",
+    "SafeDriving",
+    "Seatbelt",
+    "Smoking"
+  ],
+  "images": 1952,
+  "split": "test",
+  "image_size": 416,
+  "batch": 8,
+  "device": "0",
+  "ultralytics": "8.4.219",
+  "instances": 3911
+}

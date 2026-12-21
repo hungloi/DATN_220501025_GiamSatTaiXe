@@ -1,0 +1,2 @@
+﻿source,backend,width,height,model_size,seconds,frames,dark_frames,processed_fps,min_1s,max_1s,ui_fps,yolo_per_s,events
+Camera,DmlExecutionProvider,1920,1080,416,1800.031,39740,0,22.08,7.11,24.63,22.03,20.01,135

@@ -35,21 +35,24 @@ internal data class State(val signals: Set<Behavior>, val confirmed: List<Eviden
 internal data class Limits(
     val duration: Map<Behavior, Long>, val releaseMs: Long,
     val turnYaw: Double, val turnPitch: Double, val attentionYaw: Double, val attentionPitch: Double,
-    val turnWindow: Long, val turnCount: Int,
+    val turnWindow: Long, val turnCount: Int, val mar: Double = .55,
 )
 
 /** Uses elapsed time, not a fixed frame count, across fast and slow devices. */
 internal class Tracker(private val limits: Limits) {
-    private data class Run(val start: Long, var last: Long, var saved: Boolean = false)
+    private data class Run(val start: Long, var last: Long, var saved: Boolean = false,
+                           var missing: Long? = null, var skipped: Long = 0)
     private val runs = mutableMapOf<Behavior, Run>()
     private val turns = ArrayDeque<Pair<Long, Int>>()
     private var neutral = false
+    private var turnSide = 0
     private var lastFrame = -1L
 
     fun reset() {
         runs.clear()
         turns.clear()
         neutral = false
+        turnSide = 0
         lastFrame = -1
     }
 
@@ -59,6 +62,7 @@ internal class Tracker(private val limits: Limits) {
         val signals = linkedSetOf<Behavior>()
         val face = obs.head
         if (face == null) {
+            turnSide = 0
             turns.clear()
             neutral = false
         } else {
@@ -66,7 +70,10 @@ internal class Tracker(private val limits: Limits) {
             if (face.yawning) signals += Behavior.Yawning
             val yaw = abs(face.yaw)
             val pitch = abs(face.pitch)
-            if (yaw >= limits.turnYaw || pitch >= limits.turnPitch) {
+            val direction = if (face.yaw > 0) 1 else -1
+            val margin = if (turnSide == direction) 0.0 else min(3.0, limits.turnYaw * .1)
+            turnSide = if (yaw >= limits.turnYaw + margin) direction else 0
+            if (turnSide != 0 || pitch >= limits.turnPitch) {
                 signals += Behavior.HeadTurn
             } else if ((yaw >= limits.attentionYaw || pitch >= limits.attentionPitch)
                 && Behavior.Distracted in obs.actions) signals += Behavior.Distracted
@@ -85,16 +92,33 @@ internal class Tracker(private val limits: Limits) {
             }
         }
         signals.addAll(obs.actions.filter { it != Behavior.Distracted })
+        if (Behavior.Yawning in signals) signals.remove(Behavior.Drinking)
         runs.entries.removeAll { (kind, run) ->
-            now - run.last >= limits.releaseMs || (!run.saved && kind !in signals)
+            if (now - run.last >= limits.releaseMs) return@removeAll true
+            if (run.saved) return@removeAll false
+            val grace = when {
+                kind == Behavior.Drinking && Behavior.Yawning !in signals -> 320L
+                kind == Behavior.Yawning && face != null &&
+                    (face.yawning || face.mar >= limits.mar * .5) -> 750L
+                else -> 0L
+            }
+            if (kind !in signals && run.missing == null) run.missing = now
+            val gap = now - (run.missing ?: return@removeAll false)
+            if (grace == 0L || gap > grace) return@removeAll true
+            if (kind in signals) {
+                run.skipped += gap
+                run.missing = null
+            }
+            !run.saved && run.skipped > limits.duration.getValue(kind) * .6
         }
         val events = mutableListOf<Evidence>()
         for (kind in signals) {
             val run = runs.getOrPut(kind) { Run(now, now) }
             run.last = now
-            if (!run.saved && now - run.start >= limits.duration.getValue(kind)) {
+            val duration = now - run.start - run.skipped
+            if (!run.saved && duration >= limits.duration.getValue(kind)) {
                 run.saved = true
-                events += Evidence(kind, now - run.start)
+                events += Evidence(kind, duration)
             }
         }
         return State(signals, events)

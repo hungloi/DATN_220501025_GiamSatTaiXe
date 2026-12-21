@@ -42,8 +42,9 @@ class FaceAnalysis:
 
     FACE_OVAL = (10, 152, 234, 454, 93, 323, 172, 397, 127, 356)
     BELT_STYLES = {
-        "fastened": ("Đã thắt dây", (66, 213, 132)),
-        "not_seen": ("Chưa thấy thắt dây", (44, 173, 255)),
+        "visible": ("Nhìn thấy dây an toàn", (66, 213, 132)),
+        "possible": ("Có dấu hiệu dây an toàn", (255, 215, 135)),
+        "unknown": ("Dây an toàn · Chưa xác định", (190, 190, 190)),
     }
     STATUS_STYLES = {
         "EyesClosed": ("Dấu hiệu nhắm mắt", (91, 193, 255)),
@@ -92,24 +93,6 @@ class FaceAnalysis:
         return float(vertical / horizontal)
 
     @classmethod
-    def belt_state(cls, observation, shape, score):
-        if score is not None:
-            return "fastened"
-        if observation is None:
-            return "unknown"
-        height, width = shape[:2]
-        oval = observation.points[list(cls.FACE_OVAL)]
-        (left, top), (right, chin) = oval.min(axis=0), oval.max(axis=0)
-        face_width = right - left
-        chest_in_frame = (
-            top >= 0
-            and left - 0.35 * face_width >= 0
-            and right + 0.35 * face_width < width
-            and chin + 0.85 * (chin - top) < height
-        )
-        return "not_seen" if chest_in_frame else "unknown"
-
-    @classmethod
     def face_states(cls, observation, signals):
         states = [kind for kind in cls.FACE_STATES if kind in signals]
         if not states:
@@ -117,7 +100,7 @@ class FaceAnalysis:
             states.append("Alert" if has_pose else "Unknown")
         return states
 
-    def draw_overlay(self, preview, observation, signals, belt):
+    def draw_overlay(self, preview, observation, signals):
         points = observation.points
         height, width = preview.shape[:2]
         oval = points[list(self.FACE_OVAL)]
@@ -174,8 +157,6 @@ class FaceAnalysis:
             if score is not None:
                 label += f" {score:.0%}"
             labels.append((label, color))
-        if belt in self.BELT_STYLES:
-            labels.append(self.BELT_STYLES[belt])
 
         if not labels:
             return

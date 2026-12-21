@@ -1,5 +1,7 @@
 # Đo hiệu năng và đánh giá sự kiện
 
+Xem [kết quả kiểm chứng ở 416 px](verification.md) để đối chiếu webcam đủ sáng, video có nhãn, cảnh báo nhầm và phiên chạy liên tục.
+
 ## Windows 1.1.4
 
 Sau khi dừng webcam, chuyển nguồn, hết video hoặc đóng ứng dụng, xem thư mục `runtime/metrics`. Mỗi phiên có khung hình tạo một báo cáo và một tệp `*-events.csv`. Các tệp này chứa thông số, loại hành vi và thời gian tương đối. Ảnh, clip và lịch sử được quản lý riêng trong thư mục dữ liệu ứng dụng.
@@ -20,7 +22,7 @@ Ba video 1920 × 1080, 25 FPS. Ứng dụng chạy Qt ngoài màn hình, dùng O
 | 2 | 1490 | 67,032 | 22,23 | 13,37 | 4 |
 | 3 | 475 | 22,250 | 21,35 | 17,73 | 1 |
 
-Cả ba video đạt trung bình trên 15 FPS. Một khoảng đo ở video 2 thấp hơn 15 FPS. Ở 640 px, các lần đo ngắn trên cùng nguồn đạt 5,52–7,10 FPS, với tải nền khác nhau. Webcam thật có 661/661 khung dưới ngưỡng sáng nên chưa đo được thông lượng nhận diện của camera. Kiểm thử tự động đã chạy 10 chu kỳ dừng và mở lại trên camera giả lập. Cần kiểm tra thêm phiên dài trên thiết bị thật.
+Cả ba video đạt trung bình trên 15 FPS. Một khoảng đo ở video 2 thấp hơn 15 FPS. Ở 640 px, các lần đo ngắn trên cùng nguồn đạt 5,52–7,10 FPS, với tải nền khác nhau. Phiên webcam ở 640 px có 661/661 khung dưới ngưỡng sáng nên phải loại khi đánh giá nhận diện. [Phiên webcam mới ở 416 px](results/webcam-416.csv) có 1.661 khung đủ sáng. Kiểm thử tự động đã chạy 10 chu kỳ dừng và mở lại trên camera giả lập. Cần kiểm tra thêm phiên dài trên thiết bị thật.
 
 ## Chấm cảnh báo
 

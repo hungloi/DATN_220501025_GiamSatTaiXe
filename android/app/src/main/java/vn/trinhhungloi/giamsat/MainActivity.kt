@@ -389,8 +389,7 @@ class MainActivity : ComponentActivity() {
             r.saveError -> "Không lưu được minh chứng"
             r.marks.warning != null -> "Nhận diện bị giới hạn"
             head == null -> "Đưa khuôn mặt vào khung hình"
-            r.marks.boxes.any { it.label == "Seatbelt" } -> "Đã thấy dây an toàn"
-            else -> "Đang theo dõi mắt và miệng"
+            else -> r.marks.belt.title
         }
         message.text = "${r.source}  ·  $info"
         if (r.eventSaved) refreshRecent()

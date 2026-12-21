@@ -4,11 +4,13 @@ from collections import deque
 class AttentionTracker:
     def __init__(self, settings):
         self.settings = settings
+        self.turn_side = 0
         self.turns = deque()
         self.neutral_seen = False
 
     def update(self, face, distraction_score, time):
         if face is None:
+            self.turn_side = 0
             self.turns.clear()
             self.neutral_seen = False
             return {}
@@ -21,12 +23,18 @@ class AttentionTracker:
 
         yaw, pitch = face.yaw, face.pitch
         if yaw is None or pitch is None:
+            self.turn_side = 0
             self.turns.clear()
             self.neutral_seen = False
             return signals
 
         yaw_limit = self.settings["yaw"]
-        large_turn = abs(yaw) >= yaw_limit or abs(pitch) >= self.settings["pitch"]
+        # Require a clear crossing to start a sustained turn. Keep the configured
+        # threshold for release and for counting separate left/right turns.
+        direction = 1 if yaw > 0 else -1
+        margin = 0 if self.turn_side == direction else min(3, .1 * yaw_limit)
+        self.turn_side = direction if abs(yaw) >= yaw_limit + margin else 0
+        large_turn = self.turn_side != 0 or abs(pitch) >= self.settings["pitch"]
 
         if large_turn:
             signals["HeadTurn"] = None
