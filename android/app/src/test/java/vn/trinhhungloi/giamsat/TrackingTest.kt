@@ -213,4 +213,30 @@ class TrackingTest {
         }
         assertEquals(listOf(44), confirmed)
     }
+
+    private fun alternating(offset: Float, gap: Int = 0, flip: Boolean = false,
+                            sides: List<Int> = listOf(1,-1,1)): Int {
+        tracker.reset()
+        var t = 0L
+        repeat(21) { sample(t, 0f, offset = Offset(0f,.5f)); t += 100 }
+        var count = 0
+        sides.forEachIndexed { index, side ->
+            if (index == 1) repeat(gap) { tracker.update(missing,t,true); t += 100 }
+            repeat(7) { i ->
+                val yaw = if (flip) (if (i%2==0) 70f else -70f) else side*19f
+                val result = sample(t,yaw,offset = Offset(offset*side,.5f))
+                count += result.confirmed.count { it.kind == Behavior.RepeatedHeadTurns }
+                t += 100
+            }
+        }
+        return count
+    }
+
+    @Test fun moderateYawWithContour() = assertEquals(1, alternating(.16f))
+    @Test fun stableProfileWithUnstableYaw() = assertEquals(1, alternating(.38f,flip=true))
+    @Test fun sameSideDoesNotAddTurns() = assertEquals(0, alternating(.16f,sides=listOf(1,1,-1)))
+    @Test fun turnHistoryOnlySurvivesBriefLoss() {
+        assertEquals(1, alternating(.16f,gap=2))
+        assertEquals(0, alternating(.16f,gap=4))
+    }
 }

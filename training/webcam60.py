@@ -1,7 +1,6 @@
 """Interactive Windows webcam assessment. Launch with TestWebcam60.cmd."""
 from collections import deque
 from training.eye_check import check, reading
-from training.eye_pair import combine
 import json
 import os
 import sys
@@ -21,7 +20,7 @@ from app.monitoring.face_analysis import FaceAnalysis
 from app.monitoring.attention_tracker import AttentionTracker
 from app.monitoring.event_processor import EventProcessor
 from training.eye_trials import TAIL
-from training import eye_trials, head_trials
+from training import eye_trials, head_trials, combined_trials
 
 BASE = ROOT / 'dist' / 'Webcam60'
 
@@ -76,14 +75,30 @@ class Camera(QThread):
 
 
 class Window(QWidget):
-    def __init__(self, head=False):
+    def __init__(self, head=False, combined=False, turns=False):
         super().__init__()
+        self.turns=turns
+        combined=combined or turns
+        self.combined=combined
+        head=head or combined
         self.head=head
         self.mode=head_trials if head else eye_trials
         self.base=ROOT/'dist'/'HuongDauSau' if head else BASE
         self.kind='HeadTurn' if head else 'EyesClosed'
         self.reading=head_trials.reading if head else reading
         self.check=head_trials.check if head else check
+        if combined:
+            self.mode=combined_trials
+            self.base=ROOT/'dist'/'NgapQuay60'
+            self.reading=self.mode.reading
+            self.check=self.mode.check
+        if turns:
+            from training import turn_trials
+            self.mode=turn_trials
+            self.base=ROOT/'dist'/'QuayLai30'
+            self.reading=turn_trials.reading
+            self.check=turn_trials.check
+        self.total=len(self.mode.PLAN)
         self.cfg=load_settings()
         self.tracker=AttentionTracker(self.cfg)
         self.proc=EventProcessor(self.cfg['confirm_seconds'],self.cfg['release_seconds'])
@@ -112,7 +127,7 @@ class Window(QWidget):
         self.info=QLabel()
         box.addWidget(self.info)
         self.bar=QProgressBar()
-        self.bar.setRange(0,60)
+        self.bar.setRange(0,self.total)
         self.bar.setFixedHeight(8)
         self.bar.setTextVisible(False)
         box.addWidget(self.bar)
@@ -158,12 +173,20 @@ class Window(QWidget):
         self.timer=QTimer(self)
         self.timer.timeout.connect(self.tick)
         self.timer.start(25)
+        if combined:
+            self.setWindowTitle('Quay đầu qua lại • 30 lượt' if turns else 'Ngáp và quay đầu qua lại • 60 lượt')
+            self.title.setText('Quay đầu qua lại • 15 lượt thử + 15 đối chứng' if turns else 'Ngáp mô phỏng và quay đầu qua lại')
+            self.hint.setText('Ngồi tại bàn, nhìn thẳng, bật âm lượng. Nhấn Space khi sẵn sàng. Chỉ quay trong tầm thoải mái.')
 
     def progress(self):
         n=len(self.rows)
         self.info.setText(f'WINDOWS     /     Đã xác nhận {n} trên 60 lượt     •     Ngưỡng {self.cfg["confirm_seconds"][self.kind]} giây')
         self.bar.setValue(n)
-        if n<60:
+        if self.combined and n<self.total:
+            self.k=self.mode.PLAN[n]
+            self.kind='Yawning' if self.k<3 else 'RepeatedHeadTurns'
+            self.info.setText(f'Đã ghi {n}/{self.total}    •    Lượt {n+1}    /    '+self.mode.NAMES[self.kind])
+        if n<self.total:
             self.task,self.duration,_=self.mode.TASKS[self.mode.PLAN[n]]
             if not self.head and self.mode.PLAN[n]==4:
                 self.task='Cúi nhẹ đầu, giữ mắt mở'
@@ -183,8 +206,8 @@ class Window(QWidget):
             self.base.mkdir(parents=True,exist_ok=True)
             for path in sorted(self.base.glob('*/phien.json'),reverse=True):
                 data=json.loads(path.read_text(encoding='utf-8'))
-                if len(data['rows'])<60 and data['settings']==self.cfg and QMessageBox.question(
-                        self,'Tiếp tục phiên trước',f"Đã xác nhận {len(data['rows'])}/60 lượt. Tiếp tục phiên {path.parent.name}?")==QMessageBox.Yes:
+                if len(data['rows'])<self.total and data['settings']==self.cfg and QMessageBox.question(
+                        self,'Tiếp tục phiên trước',f"Đã xác nhận {len(data['rows'])}/{self.total} lượt. Tiếp tục phiên {path.parent.name}?")==QMessageBox.Yes:
                     self.folder=path.parent
                     self.rows=data['rows']
                     self.repeats=data['repeats']
@@ -211,15 +234,16 @@ class Window(QWidget):
             except OSError as e:
                 self.go.setText('Thử lưu lại')
                 self.go.setEnabled(True)
-                QMessageBox.warning(self,'Chưa lưu được','Đóng file CSV đang mở rồi xác nhận lại.\n'+str(e))
+                QMessageBox.warning(self,'Chưa lưu được','Đóng tệp Excel hoặc CSV đang mở rồi thử lại.\n'+str(e))
                 return
             self.rows=rows
             self.progress()
-            if len(self.rows)==60:
+            if len(self.rows)==self.total:
                 self.phase='done'
                 self.camera.requestInterruption()
-                self.title.setText('Hoàn thành 60 lượt')
+                self.title.setText(f'Hoàn thành {self.total} lượt')
                 self.preview.setText('Báo cáo và hai bảng CSV đã được lưu.')
+                self.go.setEnabled(True)
                 self.go.setText('Mở báo cáo')
                 self.redo.setEnabled(False)
                 self.hint.setText(str(self.folder))
@@ -232,9 +256,12 @@ class Window(QWidget):
 
     def open_report(self):
         try:
-            os.startfile(self.folder/'BaoCao.html' if self.head else combine(self.folder))
+            if self.combined:
+                os.startfile(self.folder/'BaoCao.xlsx')
+            else:
+                os.startfile(self.folder/'BaoCao.html')
         except (OSError,ValueError) as e:
-            QMessageBox.warning(self,'Chưa mở được báo cáo gộp',str(e))
+            QMessageBox.warning(self,'Chưa mở được báo cáo',str(e))
 
     def prepare(self):
         self.phase='prep'
@@ -246,6 +273,11 @@ class Window(QWidget):
         self.baseline.clear()
         if self.head:
             self.hint.setText('Đếm ngược nhìn thẳng. Tiếng cao quay theo bên của bạn hoặc cúi đầu theo yêu cầu. Giữ đến tiếng trầm rồi nhìn thẳng. Chỉ quay trong tầm thoải mái.')
+        if self.combined:
+            self.tracker=AttentionTracker(self.cfg)
+            self.cue=0
+            self.hint.setText('Đếm ngược nhìn thẳng, khép miệng. Bíp cao bắt đầu, trầm kết thúc. '+
+                ('Mỗi bíp cao quay một bên, giữ đến bíp tiếp theo.' if self.k==3 else 'Làm theo dòng chữ trên webcam.'))
         self.until=monotonic()+3
 
     def retry(self):
@@ -283,10 +315,14 @@ class Window(QWidget):
         if self.phase in ('active','tail') and t>=self.start:
             if self.phase=='tail' and t>self.stop+TAIL:
                 return
-            self.trace.append((t-self.start,self.reading(face)))
+            value=self.reading(face)
+            if self.turns and value:
+                value=(*value,len(self.tracker.turns))
+            self.trace.append((t-self.start,value))
             if dark:
                 self.proc.reset()
-            alerts=list(self.proc.update(signals,t))
+            mouth=self.combined and face is not None and face.mar>=self.cfg['mar']*.5
+            alerts=list(self.proc.update(signals,t,mouth_open=mouth))
             self.samples.append((t-self.start,face is not None,dark,any(e.kind==self.kind for e in alerts)))
 
     def tick(self):
@@ -310,6 +346,8 @@ class Window(QWidget):
                 self.phase='active'
                 tone(True)
                 self.title.setText(self.task+'   •   Bắt đầu')
+                if self.combined:
+                    self.title.setText({2:'Mở miệng',3:'Quay trái',4:'Quay một bên'}.get(self.k,self.task))
             else:
                 self.title.setText(f'{self.feedback}{self.task}   •   {int(self.until-now)+1} s')
         elif self.phase in ('active','tail'):
@@ -321,6 +359,12 @@ class Window(QWidget):
                 tone(False)
                 self.phase='tail'
                 self.title.setText('Trở về nhìn thẳng' if self.head else 'Mở mắt, nhìn thẳng')
+            elif self.phase=='active' and self.combined:
+                cues={2:[(1,'Khép miệng')],3:[(2,'Quay phải'),(4,'Quay trái')],4:[(2,'Nhìn thẳng')]}.get(self.k,[])
+                if self.cue<len(cues) and now-self.start>=cues[self.cue][0]:
+                    self.title.setText(cues[self.cue][1])
+                    self.cue+=1
+                    tone(True)
             elif self.phase=='tail' and now>=self.stop+TAIL:
                 issue=self.check(self.mode.PLAN[len(self.rows)],self.duration,self.reference,self.trace)
                 if issue:
@@ -347,8 +391,8 @@ class Window(QWidget):
 
 if __name__=='__main__':
     app=QApplication(sys.argv)
-    window=Window(head='--head' in sys.argv)
+    window=Window(head='--head' in sys.argv,combined='--combined' in sys.argv,turns='--turns' in sys.argv)
     window.show()
+    if window.combined:
+        QTimer.singleShot(0,window.advance)
     sys.exit(app.exec())
-
-

@@ -128,7 +128,10 @@ internal class Tracker(private val limits: Limits) {
         lastFrame = -1
     }
 
+    private var lastTurnFrame: Long? = null
+
     private fun resetTurns() {
+        lastTurnFrame = null
         turnSide = 0
         turns.clear()
         neutral = false
@@ -154,21 +157,44 @@ internal class Tracker(private val limits: Limits) {
 
         while (turns.isNotEmpty() && now - turns.first().first > limits.turnWindow) turns.removeFirst()
         val raw = abs(face.yaw)
-        val side = if (face.yaw > 0) 1 else -1
+        val x = face.offset?.x?.takeIf { continuous && it.isFinite() }
+        val side = if ((x ?: face.yaw) > 0) 1 else -1
         if (continuous) {
-            if (raw > 85 || abs(face.pitch) > 80) {
+            if (lastTurnFrame?.let { now - it > 300 } == true) {
+                turns.clear()
                 pending = null
+                neutral = false
+            }
+            lastTurnFrame = now
+            val prev = pending
+            val scale = if (prev?.first == side) .75 else 1.0
+            val threshold = limits.turnYaw * scale
+            // A stable profile may outlast a noisy Euler estimate. With no
+            // contour use the original angle gate, as on earlier ML Kit builds.
+            val valid = if (x == null) {
+                raw <= 85 && abs(face.pitch) <= 80 && raw >= limits.turnYaw
+            } else {
+                val offset = abs(x) * 170.0
+                val aligned = side * face.yaw.toDouble()
+                abs(x) >= .32 * threshold / 30 ||
+                    (raw <= 85 && aligned >= threshold * .32 &&
+                     offset >= threshold * .35 && max(aligned, offset * 1.6) >= threshold)
+            }
+            if (!valid) {
+                pending = null
+                if (if (x == null) raw <= limits.turnYaw * .55 else abs(x) < .08f) neutral = true
                 return
             }
-            val prev = pending
-            if (raw < limits.turnYaw) pending = null
-            else if (prev == null || prev.first != side) {
+            if (prev == null || prev.first != side) {
                 pending = side to now
                 return
-            } else if (now - prev.second < 450) return
+            }
+            if (now - prev.second < 320 || turns.lastOrNull()?.second == side) return
+        } else {
+            if (raw <= limits.turnYaw * .55) neutral = true
+            if (raw < limits.turnYaw) return
         }
-        if (raw <= limits.turnYaw * .55) neutral = true
-        if (raw >= limits.turnYaw && (neutral || (turns.isNotEmpty() && turns.last().second != side))) {
+        if (neutral || (turns.isNotEmpty() && turns.last().second != side)) {
             turns.addLast(now to side)
             neutral = false
             if (turns.size >= limits.turnCount && turns.any { it.second != side }) {
@@ -192,7 +218,12 @@ internal class Tracker(private val limits: Limits) {
             if (closed(face, now)) signals += Behavior.EyesClosed
             if (yawning(face, now)) signals += Behavior.Yawning
         }
-        if (face == null || angles == null) resetTurns()
+        if (face == null && continuous && lastTurnFrame?.let { now - it <= 300 } == true) {
+            pending = null
+            neutral = false
+            turnSide = 0
+            holdingPitch = false
+        } else if (face == null || angles == null) resetTurns()
         else trackHead(face, angles, now, continuous, obs.actions, signals)
         signals.addAll(obs.actions.filter { it != Behavior.Distracted })
         if (Behavior.Yawning in signals) signals.remove(Behavior.Drinking)

@@ -6,3 +6,11 @@ config/telegram.env
 .ipynb_checkpoints/
 /build/
 /dist/
+
+# Local reports and generated experiment runs
+/outputs/
+/training/yolo11n/run/
+/training/yolo11n/test_results/
+/~$*
+/TrinhHungLoi_220501025.docx
+/Bao_cao_su_kien_tai_xe.xlsx

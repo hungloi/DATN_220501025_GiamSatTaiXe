@@ -4,15 +4,7 @@ Bản thử nghiệm dùng chung cho Android 7.0 (API 24) trở lên. Tệp `Gia
 
 ## Cài đặt và sử dụng
 
-Beta 8 lấy mốc hướng đầu khi bắt đầu camera hoặc video. Đặt máy cố định và nhìn thẳng khoảng hai giây. Bản này cũng lọc dao động khi mắt nhắm. [Phương pháp và giới hạn](../docs/head-118.md).
-
-Beta 7 điều chỉnh nhận diện ngáp và nhắm mắt, đồng bộ màu viền với trạng thái đã lọc. [Kết quả phát lại và giới hạn thử nghiệm](../docs/attention-117.md).
-
-Beta 6 cập nhật ngưỡng ngáp, xử lý mắt theo từng người và lọc gián đoạn ngắn khi thấy điện thoại hay hút thuốc. [Xem số liệu và giới hạn kiểm thử](../docs/comparison-116.md).
-
-Beta 5 dùng 4 trong 5 mẫu để ổn định chỉ báo dây an toàn trên video và camera. Ảnh tĩnh được phân tích riêng. Khi chưa thấy rõ dây, ứng dụng hiển thị “Chưa xác định”. Hai cạnh chéo ở vùng vai có thể gợi ý có dây. Camera không xác minh được khóa cài.
-
-Beta 5 cũng lọc dao động nhỏ khi bắt đầu quay đầu, bỏ qua các đoạn ngắn mất tín hiệu khi uống nước hoặc ngáp và trừ các đoạn đó khi tính thời lượng. Khi đang nhận diện ngáp, bộ xác nhận tạm bỏ qua dự đoán uống nước.
+Beta 9 nhận diện quay đầu qua lại bằng góc quay và vị trí mũi trong đường viền mặt. Mỗi bên cần được giữ ít nhất 320 ms. Gián đoạn tối đa 300 ms có thể giữ số lần đã quay, thời gian bị mất dấu không được tính vào lần quay mới. Nếu thiếu đường viền, ứng dụng dùng góc do ML Kit cung cấp. Đặt máy cố định, nhìn thẳng khoảng hai giây khi bắt đầu.
 
 1. Chép APK đã ký vào điện thoại và mở tệp. Nếu Android hỏi quyền cài ứng dụng từ nguồn này, chỉ cấp khi bạn đã xác nhận đúng nguồn và tệp. Có thể tắt quyền đó sau khi cài.
 2. Mở **Giám sát tài xế**, cho phép dùng camera khi ứng dụng đang mở. Có thể chọn **Mở ảnh / video** nếu không có camera.

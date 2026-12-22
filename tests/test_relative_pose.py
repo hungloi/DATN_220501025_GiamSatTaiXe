@@ -64,3 +64,26 @@ class HeadTest(unittest.TestCase):
         for i,x in enumerate([25]*20+[0]*12+[-25]*20+[0]*12+[25]*20):
             self.assertNotIn("RepeatedHeadTurns",self.tr.update(face(x,yaw=40),None,2+i/25))
 
+    def test_alternating_moderate_yaw_with_brief_loss(self):
+        for gap in (3,12):
+            self.setUp()
+            seq=[0]*8+[16]*20+[None]*gap+[-16]*20+[16]*20
+            hits=0
+            for i,x in enumerate(seq):
+                obs=None if x is None else face(x,yaw=x*1.2)
+                hits+=int("RepeatedHeadTurns" in self.tr.update(obs,None,2+i/25))
+            self.assertEqual(hits,int(gap==3))
+
+    def test_two_same_side_then_opposite_is_not_three_alternating(self):
+        for i,x in enumerate([0]*8+[24]*20+[0]*10+[24]*20+[-24]*20):
+            self.assertNotIn("RepeatedHeadTurns",self.tr.update(face(x,yaw=x*1.5),None,2+i/25))
+
+    def test_profile_sign_flips_do_not_change_side(self):
+        for sequence,expected in [([40,40,40],0),([40,-40,40],1)]:
+            self.setUp()
+            hits=0
+            for i,x in enumerate([x for side in sequence for x in [side]*20]):
+                obs=face(x,yaw=(-1)**i*70,pitch=145)
+                hits+=int("RepeatedHeadTurns" in self.tr.update(obs,None,2+i/25))
+            self.assertEqual(hits,expected)
+

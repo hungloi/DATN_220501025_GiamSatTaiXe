@@ -7,6 +7,7 @@ class AttentionTracker:
         self.pose = RelativePose() if continuous else None
         self.holding_pitch = False
         self.pending_turn = None
+        self.last_pose_time = None
         self.settings = settings
         self.turn_side = 0
         self.turns = deque()
@@ -87,7 +88,8 @@ class AttentionTracker:
             self.reset_eyes()
             self.open_mouth.clear()
             self.turn_side = 0
-            self.turns.clear()
+            if self.last_pose_time is None or time-self.last_pose_time > .30:
+                self.turns.clear()
             self.pending_turn = None
             self.neutral_seen = False
             return {}
@@ -138,26 +140,52 @@ class AttentionTracker:
         ):
             signals["Distracted"] = distraction_score
 
+        if relative:
+            self.update_turns(signals,time,face.yaw,self.pose.recent[-1][1][0])
+        else:
+            self.update_turns(signals,time,yaw)
+        return signals
+
+    def update_turns(self, signals, time, yaw, x=None):
+        """Repeated turns only. x is the signed bridge offset in cheek widths."""
+        yaw_limit = self.settings["yaw"]
         window = self.settings["head_turn_window"]
         while self.turns and time - self.turns[0][0] > window:
             self.turns.popleft()
 
-        # Count repeated turns only across the original camera axis.
-        # A left/right deviation around an oblique neutral pose need not
-        # actually cross the camera axis. Reject solvePnP branch flips.
-        if relative:
-            yaw = face.yaw
-            if abs(yaw) > 85 or abs(face.pitch) > 80:
+        # Use the camera axis, not the calibrated HeadTurn baseline. A modest
+        # yaw is sufficient only with corroborating nose/cheek displacement.
+        if x is not None:
+            if self.last_pose_time is None or not 0 <= time-self.last_pose_time <= .30:
+                self.turns.clear()
                 self.pending_turn = None
+                self.neutral_seen = False
+            self.last_pose_time = time
+            direction = 1 if x > 0 else -1
+            aligned = direction * yaw
+            stable = self.pending_turn is not None and self.pending_turn[0] == direction
+            scale = .75 if stable else 1.
+            offset = abs(x)*170
+            # In profile solvePnP can flip sign while the bridge remains on
+            # the same side. Require a large, sustained offset for this path.
+            profile = abs(x) >= .32 * scale * yaw_limit/30
+            valid = profile or (abs(yaw) <= 85
+                     and aligned >= yaw_limit*.32*scale
+                     and offset >= yaw_limit*.35*scale
+                     and max(aligned, offset*1.6) >= yaw_limit*scale)
+            if not valid:
+                self.pending_turn = None
+                if abs(x)<.08:
+                    self.neutral_seen = True
                 return signals
-            direction = 1 if yaw > 0 else -1
-            if abs(yaw) < yaw_limit:
-                self.pending_turn = None
-            elif self.pending_turn is None or self.pending_turn[0] != direction:
+            if not stable:
                 self.pending_turn = (direction, time)
                 return signals
-            elif time - self.pending_turn[1] < .45:
+            if time - self.pending_turn[1] < .32:
                 return signals
+            if self.turns and self.turns[-1][1] == direction:
+                return signals
+            yaw = direction*yaw_limit
 
         if abs(yaw) <= yaw_limit * 0.55:
             self.neutral_seen = True
