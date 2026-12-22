@@ -27,8 +27,9 @@ internal enum class Behavior(val title: String) {
 }
 
 internal data class Evidence(val kind: Behavior, val durationMs: Long)
-internal data class Head(val eyesClosed: Boolean, val yawning: Boolean, val yaw: Float, val pitch: Float,
-                         val ear: Float = Float.NaN, val mar: Float = Float.NaN, val allowAdaptive: Boolean = true)
+internal data class Head @JvmOverloads constructor(val eyesClosed: Boolean, val yawning: Boolean, val yaw: Float, val pitch: Float,
+                         val ear: Float = Float.NaN, val mar: Float = Float.NaN, val allowAdaptive: Boolean = true,
+                         val offset: Offset? = null)
 internal data class Observation(val head: Head?, val actions: Set<Behavior>)
 internal data class State(val signals: Set<Behavior>, val confirmed: List<Evidence>)
 
@@ -46,6 +47,9 @@ internal class Tracker(private val limits: Limits) {
     private val turns = ArrayDeque<Pair<Long, Int>>()
     private var neutral = false
     private var turnSide = 0
+    private val pose = RelativePose()
+    private var holdingPitch = false
+    private var pending: Pair<Int, Long>? = null
     private var lastFrame = -1L
 
     private data class Eye(val time: Long, val ratio: Float, val closed: Boolean)
@@ -65,10 +69,24 @@ internal class Tracker(private val limits: Limits) {
         return face.yawning || openMouth.size == 3
     }
 
+    private var closedSince: Long? = null
+    private var lastLow: Long? = null
+    private var wideMouthAt: Long? = null
+
+    private fun resetEyes() {
+        eyes.clear()
+        wideMouthAt = null
+        closedSince = null
+        lastLow = null
+    }
+
     private fun closed(face: Head, now: Long): Boolean {
         while (eyes.isNotEmpty() && now - eyes.first().time > 15000) eyes.removeFirst()
         val ear = face.ear
-        if (!ear.isFinite() || ear <= 0f || limits.ear != .19) return face.eyesClosed
+        if (!ear.isFinite() || ear <= 0f || ear >= .55f || limits.ear != .19) {
+            resetEyes()
+            return face.eyesClosed
+        }
         val limit = if (eyes.size >= 10) {
             val values = eyes.map { it.ratio }.sorted()
             (.78 * values[(.8 * values.size).toInt()]).coerceIn(.19, .235)
@@ -79,58 +97,103 @@ internal class Tracker(private val limits: Limits) {
             val recent = eyes.filter { now - it.time <= 1500 }
             if (recent.size >= 3 && recent.count { it.closed } >= .75 * recent.size) smoothed = true
         }
-        if (ear < .55f && (eyes.isEmpty() || now - eyes.last().time >= 100))
+        val start = closedSince
+        val anchor = lastLow
+        if (!(face.mar <= .30f)) wideMouthAt = now
+        val mouthTime = wideMouthAt
+        if (low) {
+            lastLow = now
+        } else if (face.allowAdaptive && start != null && now - start >= 300 &&
+            anchor != null && now - anchor <= 360 && (mouthTime == null || now - mouthTime > 1000) &&
+            ear < minOf(limit + .035, limit * 1.15, .25)) {
+            smoothed = true
+        }
+        if (low || smoothed) {
+            if (start == null) closedSince = now
+        } else {
+            closedSince = null
+            lastLow = null
+        }
+        if (eyes.isEmpty() || now - eyes.last().time >= 100)
             eyes.addLast(Eye(now, ear, low))
         return low || smoothed
     }
 
     fun reset() {
-        eyes.clear()
+        pose.reset()
+        resetTurns()
+        resetEyes()
         openMouth.clear()
         runs.clear()
-        turns.clear()
-        neutral = false
-        turnSide = 0
         lastFrame = -1
     }
 
-    fun update(obs: Observation, now: Long): State {
+    private fun resetTurns() {
+        turnSide = 0
+        turns.clear()
+        neutral = false
+        holdingPitch = false
+        pending = null
+    }
+
+    private fun trackHead(face: Head, angles: Pair<Float, Float>, now: Long, continuous: Boolean,
+                          actions: Set<Behavior>, signals: MutableSet<Behavior>) {
+        val yaw = abs(angles.first)
+        val pitch = abs(angles.second)
+        val direction = if (angles.first > 0) 1 else -1
+        val entry = when {
+            turnSide != direction -> limits.turnYaw + min(3.0, limits.turnYaw * .1)
+            continuous -> limits.turnYaw * .78
+            else -> limits.turnYaw
+        }
+        turnSide = if (yaw >= entry) direction else 0
+        holdingPitch = pitch >= limits.turnPitch * (if (continuous && holdingPitch) .78 else 1.0)
+        if (turnSide != 0 || holdingPitch) signals += Behavior.HeadTurn
+        else if ((yaw >= limits.attentionYaw || pitch >= limits.attentionPitch)
+            && Behavior.Distracted in actions) signals += Behavior.Distracted
+
+        while (turns.isNotEmpty() && now - turns.first().first > limits.turnWindow) turns.removeFirst()
+        val raw = abs(face.yaw)
+        val side = if (face.yaw > 0) 1 else -1
+        if (continuous) {
+            if (raw > 85 || abs(face.pitch) > 80) {
+                pending = null
+                return
+            }
+            val prev = pending
+            if (raw < limits.turnYaw) pending = null
+            else if (prev == null || prev.first != side) {
+                pending = side to now
+                return
+            } else if (now - prev.second < 450) return
+        }
+        if (raw <= limits.turnYaw * .55) neutral = true
+        if (raw >= limits.turnYaw && (neutral || (turns.isNotEmpty() && turns.last().second != side))) {
+            turns.addLast(now to side)
+            neutral = false
+            if (turns.size >= limits.turnCount && turns.any { it.second != side }) {
+                signals += Behavior.RepeatedHeadTurns
+                turns.clear()
+            }
+        }
+    }
+
+    @JvmOverloads
+    fun update(obs: Observation, now: Long, continuous: Boolean = false): State {
         if (now < lastFrame || now - lastFrame >= limits.releaseMs) reset()
         lastFrame = now
         val signals = linkedSetOf<Behavior>()
         val face = obs.head
+        val angles = if (continuous) pose.update(face, now) else face?.let { it.yaw to it.pitch }
         if (face == null) {
-            eyes.clear()
+            resetEyes()
             openMouth.clear()
-            turnSide = 0
-            turns.clear()
-            neutral = false
         } else {
             if (closed(face, now)) signals += Behavior.EyesClosed
             if (yawning(face, now)) signals += Behavior.Yawning
-            val yaw = abs(face.yaw)
-            val pitch = abs(face.pitch)
-            val direction = if (face.yaw > 0) 1 else -1
-            val margin = if (turnSide == direction) 0.0 else min(3.0, limits.turnYaw * .1)
-            turnSide = if (yaw >= limits.turnYaw + margin) direction else 0
-            if (turnSide != 0 || pitch >= limits.turnPitch) {
-                signals += Behavior.HeadTurn
-            } else if ((yaw >= limits.attentionYaw || pitch >= limits.attentionPitch)
-                && Behavior.Distracted in obs.actions) signals += Behavior.Distracted
-            while (turns.isNotEmpty() && now - turns.first().first > limits.turnWindow) turns.removeFirst()
-            if (yaw <= limits.turnYaw * .55) neutral = true
-            if (yaw >= limits.turnYaw) {
-                val side = if (face.yaw > 0) 1 else -1
-                if (neutral || (turns.isNotEmpty() && turns.last().second != side)) {
-                    turns.addLast(now to side)
-                    neutral = false
-                    if (turns.size >= limits.turnCount && turns.any { it.second != side }) {
-                        signals += Behavior.RepeatedHeadTurns
-                        turns.clear()
-                    }
-                }
-            }
         }
+        if (face == null || angles == null) resetTurns()
+        else trackHead(face, angles, now, continuous, obs.actions, signals)
         signals.addAll(obs.actions.filter { it != Behavior.Distracted })
         if (Behavior.Yawning in signals) signals.remove(Behavior.Drinking)
         runs.entries.removeAll { (kind, run) ->
@@ -138,6 +201,7 @@ internal class Tracker(private val limits: Limits) {
             if (run.saved) return@removeAll false
             val grace = when {
                 kind == Behavior.PhoneUse || kind == Behavior.Smoking -> 250L
+                kind == Behavior.HeadTurn -> 300L
                 kind == Behavior.Drinking && Behavior.Yawning !in signals -> 320L
                 kind == Behavior.Yawning && face != null &&
                     (face.yawning || face.mar >= limits.mar * .5) -> 750L

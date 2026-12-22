@@ -47,6 +47,27 @@ class TrackingTest {
         }
     }
 
+    @Test fun borderlineEarMustFollowClosureAndCannotRenewItself() {
+        fun low(t: Long, ear: Float, mar: Float = .1f, allow: Boolean = true): Boolean {
+            val head = Head(ear < .19f, false, 0f, 0f, ear, mar, allow)
+            return Behavior.EyesClosed in tracker.update(Observation(head, emptySet()), t).signals
+        }
+        assertFalse(low(0, .215f))
+        for (t in 100L..500L step 100L) assertTrue(low(t, .13f))
+        assertTrue(low(620, .215f))
+        assertFalse(low(900, .215f))
+        for (t in 1000L..1400L step 100L) assertTrue(low(t, .13f))
+        assertFalse(low(1500, .215f, allow = false))
+        assertFalse(low(1600, .30f))
+    }
+
+    @Test fun mouthOpeningPreventsExtraEyeTolerance() {
+        for (t in 0L..400L step 100L)
+            tracker.update(Observation(Head(true, true, 0f, 0f, .1f, .42f), emptySet()), t)
+        val borderline = Observation(Head(false, false, 0f, 0f, .215f, .15f), emptySet())
+        assertFalse(Behavior.EyesClosed in tracker.update(borderline, 500).signals)
+    }
+
     @Test fun measuredRateCountsOnlyDeliveredFrames() {
         for (hz in listOf(7, 15, 30)) {
             val meter = FrameRate()
@@ -145,5 +166,51 @@ class TrackingTest {
         val msg = TelegramNotifier.formatEventMessage("Dùng điện thoại", "Camera trước", 0L)
         assertTrue(msg.contains("Dùng điện thoại"))
         assertTrue(msg.contains("Nguồn: Camera trước"))
+    }
+
+    private fun sample(t: Long, y: Float, p: Float = 0f, offset: Offset? = null) =
+        tracker.update(Observation(Head(false, false, y, p, offset = offset), emptySet()), t, true)
+
+    @Test fun relativePoseLearnsObliqueCameraAndResets() {
+        for (i in 0..25) assertFalse(Behavior.HeadTurn in sample(i*100L, 42f).signals)
+        assertTrue(Behavior.HeadTurn in sample(2800L, -10f).signals)
+        tracker.reset()
+        assertFalse(Behavior.HeadTurn in sample(3000L, -10f).signals)
+    }
+
+    @Test fun contourBacksUpPitchAndBothYawDirections() {
+        for (offset in listOf(Offset(.25f,.5f), Offset(-.25f,.5f), Offset(0f,.66f))) {
+            tracker.reset()
+            for (i in 0..20) sample(i*100L, 0f, offset = Offset(0f,.5f))
+            val alerts = (21..55).flatMap { sample(it*100L, 0f, offset = offset).confirmed }
+            assertEquals(1, alerts.count { it.kind == Behavior.HeadTurn })
+        }
+    }
+
+    @Test fun shortVisitsAndSpikesDoNotCountAsRepeatedTurns() {
+        for (i in 0..20) sample(i*100L, 0f)
+        for (i in 21..45) {
+            val yaw = if (i % 2 == 0) 49f else -49f
+            assertFalse(Behavior.RepeatedHeadTurns in sample(i*100L, yaw).signals)
+        }
+        assertFalse(Behavior.RepeatedHeadTurns in sample(4600L, 77f, 150f).signals)
+    }
+
+    @Test fun repeatedTurnsRequireStableSides() {
+        for (i in 0..20) sample(i*100L, 0f)
+        val result = (21..41).flatMap {
+            sample(it*100L, if (it in 28..34) -40f else 40f).confirmed
+        }
+        assertEquals(1, result.count { it.kind == Behavior.RepeatedHeadTurns })
+    }
+
+    @Test fun shortPoseGapDoesNotContributeToDuration() {
+        for (i in 0..20) sample(i*100L, 0f)
+        val confirmed = (21..50).filter {
+            val state = if (it in 30..31) tracker.update(missing, it*100L, true)
+                        else sample(it*100L, 40f)
+            state.confirmed.any { e -> e.kind == Behavior.HeadTurn }
+        }
+        assertEquals(listOf(44), confirmed)
     }
 }

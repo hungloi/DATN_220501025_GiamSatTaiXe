@@ -4,6 +4,8 @@ Bản thử nghiệm dùng chung cho Android 7.0 (API 24) trở lên. Tệp `Gia
 
 ## Cài đặt và sử dụng
 
+Beta 8 lấy mốc hướng đầu khi bắt đầu camera hoặc video. Đặt máy cố định và nhìn thẳng khoảng hai giây. Bản này cũng lọc dao động khi mắt nhắm. [Phương pháp và giới hạn](../docs/head-118.md).
+
 Beta 7 điều chỉnh nhận diện ngáp và nhắm mắt, đồng bộ màu viền với trạng thái đã lọc. [Kết quả phát lại và giới hạn thử nghiệm](../docs/attention-117.md).
 
 Beta 6 cập nhật ngưỡng ngáp, xử lý mắt theo từng người và lọc gián đoạn ngắn khi thấy điện thoại hay hút thuốc. [Xem số liệu và giới hạn kiểm thử](../docs/comparison-116.md).

@@ -11,6 +11,13 @@ class EventProcessorTests(unittest.TestCase):
                 self.assertFalse(list(processor.update({} if t == .7 else {kind: .7}, t)))
             self.assertEqual(len(list(processor.update({kind: .7}, 1.8))), 1)
 
+    def test_exact_release_boundary_with_decimal_video_timestamps(self):
+        processor = EventProcessor({"EyesClosed": 2}, 1.2)
+        events = []
+        for t in (16.4, 17.4, 18.4, 19.4, 19.6, 20.8, 21.8, 22.8):
+            events.extend(processor.update({"EyesClosed": None}, t))
+        self.assertEqual([e.duration for e in events], [2, 2])
+
     def test_timing_scenarios(self):
         from training.check_scenarios import scenarios
         for kind, hz, expected, actual in scenarios():

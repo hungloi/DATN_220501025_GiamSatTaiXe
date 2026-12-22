@@ -175,7 +175,7 @@ class SourceWorker(Thread):
             face, face_error = self.open_face_analysis(static_image=True)
             try:
                 preview, _, states = self.analyze_frame(
-                    frame, detector, face, AttentionTracker(self.settings), 0, monitor=False,
+                    frame, detector, face, AttentionTracker(self.settings, continuous=False), 0, monitor=False,
                     belt_tracker=BeltTracker(),
                 )
             finally:

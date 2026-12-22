@@ -170,7 +170,7 @@ internal class Monitor(
         if (since == 0L && !file) since = time
         val fps = analysisRate.tick(SystemClock.elapsedRealtime())
         lastFrame = time
-        val state = tracker.update(raw.observation, time)
+        val state = tracker.update(raw.observation, time, continuous = !photo)
         // The preview and saved overlays must follow the same filtered signals.
         val marks = raw.copy(observation = raw.observation.copy(head = raw.observation.head?.copy(
             eyesClosed = Behavior.EyesClosed in state.signals,

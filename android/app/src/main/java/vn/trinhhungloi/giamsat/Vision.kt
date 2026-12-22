@@ -391,6 +391,16 @@ internal class Vision(context: Context, @Volatile private var settings: Settings
         val top = contour(FaceContour.UPPER_LIP_BOTTOM)
         val bottom = contour(FaceContour.LOWER_LIP_TOP)
         val mouth = contour(FaceContour.UPPER_LIP_TOP) + contour(FaceContour.LOWER_LIP_BOTTOM).asReversed()
+        val outline = contour(FaceContour.FACE)
+        val nose = contour(FaceContour.NOSE_BOTTOM)
+        val offset = if (outline.isNotEmpty() && nose.isNotEmpty()) {
+            val l = outline.minOf { it.x }
+            val t = outline.minOf { it.y }
+            val w = outline.maxOf { it.x } - l
+            val h = outline.maxOf { it.y } - t
+            val tip = nose[nose.size / 2]
+            if (w >= 24f && h >= 24f) Offset((tip.x - l) / w - .5f, (tip.y - t) / h) else null
+        } else null
         val head = face?.let {
             val probs = listOfNotNull(it.leftEyeOpenProbability, it.rightEyeOpenProbability)
             val closed = if (probs.size == 2 && abs(it.headEulerAngleY) < 20f)
@@ -400,7 +410,7 @@ internal class Vision(context: Context, @Volatile private var settings: Settings
                 if (width > 2f) distance(top[top.size / 2], bottom[bottom.size / 2]) / width else Float.NaN
             } else Float.NaN
             Head(closed, mar > settings.mar, it.headEulerAngleY, it.headEulerAngleX,
-                (ratio(eyes[0]) + ratio(eyes[1])) / 2, mar, probs.none { p -> p >= .65f })
+                (ratio(eyes[0]) + ratio(eyes[1])) / 2, mar, probs.none { p -> p >= .65f }, offset)
         }
         // A phone on an empty seat is not evidence of a driver's behaviour.
         // Avoid spending CPU on object detection until a face is in view.

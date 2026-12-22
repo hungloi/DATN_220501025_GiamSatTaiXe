@@ -52,6 +52,25 @@ class AttentionTests(unittest.TestCase):
             self.tracker.update(face(0, ear=.32, mar=.56), None, i / 10)
         self.assertEqual(self.tracker.update(face(0, ear=.22, mar=.45), None, 1.5), {})
 
+    def test_extra_ear_margin_needs_prior_closure_and_expires(self):
+        def low(t, ear, mar=.1):
+            return "EyesClosed" in self.tracker.update(face(0, ear=ear, mar=mar), None, t)
+        self.assertFalse(low(0, .215))
+        for i in range(1, 6):
+            self.assertTrue(low(i/10, .13))
+        self.assertTrue(low(.62, .215))
+        self.assertFalse(low(.9, .215))
+        for i in range(10, 15):
+            self.assertTrue(low(i/10, .13, .42))
+        self.assertFalse(low(1.5, .215))
+
+    def test_loss_and_reopening_cancel_ear_hold(self):
+        for interruption in (None, face(0, ear=.3), face(0, ear=float("nan"))):
+            for i in range(5):
+                self.tracker.update(face(0, ear=.11), None, i/10)
+            self.assertNotIn("EyesClosed", self.tracker.update(interruption, None, .5))
+            self.assertNotIn("EyesClosed", self.tracker.update(face(0, ear=.215), None, .6))
+
     def turn_flags(self, angles):
         return [
             "RepeatedHeadTurns" in self.tracker.update(face(yaw), None, time)

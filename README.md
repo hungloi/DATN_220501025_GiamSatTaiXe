@@ -7,15 +7,17 @@ Trịnh Hưng Lợi · MSSV 220501025
 
 Ứng dụng dùng YOLO11n để nhận diện hành vi từ camera, video và ảnh. Bản Windows dùng Python, PySide6 và MediaPipe Face Mesh. Bản Android dùng Kotlin, CameraX, ML Kit và ONNX Runtime.
 
+[Windows 1.1.8 và Android Beta 8 · Hiệu chỉnh hướng đầu và giới hạn số liệu](docs/head-118.md)
+
 [Kết quả ngáp và nhắm mắt trên Windows 1.1.7 và Android Beta 7](docs/attention-117.md)
 
 [So sánh ngáp, nhắm mắt, điện thoại và hút thuốc trên bản 1.1.6 và Beta 6](docs/comparison-116.md)
 
 ## Tải ứng dụng cho Android 7.0 trở lên
 
-**[Tải GiamSatTaiXe_TrinhHungLoi.apk · Android Beta 7](https://github.com/hungloi/DATN_220501025_GiamSatTaiXe/releases/download/android-v1.0.0-beta.7/GiamSatTaiXe_TrinhHungLoi.apk)** · [Hướng dẫn sử dụng](android/README.md)
+**[Tải GiamSatTaiXe_TrinhHungLoi.apk · Android Beta 8](https://github.com/hungloi/DATN_220501025_GiamSatTaiXe/releases/download/android-v1.0.0-beta.8/GiamSatTaiXe_TrinhHungLoi.apk)** · [Hướng dẫn sử dụng](android/README.md)
 
-Bản thử nghiệm 1.0.0 Beta 7 dùng chung một APK cho ARM và x86, cả 32-bit lẫn 64-bit. Mở tệp trên điện thoại để cài hoặc cập nhật từ Beta 1 đến 6. Thử khi xe đang đỗ.
+Bản thử nghiệm 1.0.0 Beta 8 dùng chung một APK cho ARM và x86, cả 32-bit lẫn 64-bit. Mở tệp trên điện thoại để cài hoặc cập nhật từ Beta 1 đến 7. Thử khi xe đang đỗ.
 
 Khi mở camera, ứng dụng ưu tiên 30 FPS nếu thiết bị hỗ trợ. **Cam** đo số khung hình camera thu được mỗi giây. **Mặt** đo số lần phân tích khuôn mặt mỗi giây, kể cả khi không tìm thấy mặt. Tốc độ thực tế còn phụ thuộc thiết bị và ánh sáng.
 
@@ -37,7 +39,7 @@ Tải một tệp EXE và nhấp đúp để mở. Không cần giải nén th�
 
 Từ v1.1.0, bản EXE chạy mô hình YOLO11n đã chuyển sang ONNX. Ứng dụng ưu tiên DirectML trên GPU, tự chuyển sang CPU nếu không khởi tạo được GPU hoặc gặp lỗi khi xử lý khung hình. Bản chạy từ mã nguồn vẫn dùng trọng số `best.pt` và PyTorch.
 
-### Điều khiển và đo hiệu năng trên Windows 1.1.7
+### Điều khiển và đo hiệu năng trên Windows 1.1.8
 
 - **Dừng** giải phóng camera hoặc ngừng video sau khi lưu minh chứng. **Bắt đầu** mở lại webcam. Lịch sử được giữ nguyên.
 - Nhấn **Thông số** trong khung hình để xem EAR, MAR, Yaw và Pitch khi có khuôn mặt. Độ tin cậy trên khung YOLO thuộc về dự đoán của mô hình. Hệ thống còn kiểm tra ngưỡng và thời gian duy trì trước khi tạo sự kiện.

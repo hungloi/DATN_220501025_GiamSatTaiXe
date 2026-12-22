@@ -1,12 +1,13 @@
 """Build an offline Vietnamese report from the paired event counts."""
+import argparse
 import csv
 from pathlib import Path
 
 
-def render(rows):
+def render(rows, eyes=False):
     def score(group, field):
         samples = [r for r in rows if r["sample"].startswith(group + "_")]
-        assert len(samples) == (19 if group in ("Dense", "Microsleep") else 20)
+        assert len(samples) == (19 if group in ("Dense", "Microsleep", "Stride5") else 20)
         return (len(samples), *(sum(int(r[field + "_" + v]) > 0 for r in samples)
                                 for v in ("before", "after")))
 
@@ -21,6 +22,10 @@ def render(rows):
 
     charts = (bar("Yawning", "yawn", "Ngáp") + bar("Microsleep", "eyes", "Nhắm mắt kéo dài")
               + bar("Dense", "eyes", "Nhắm mắt khi lấy mẫu dày hơn"))
+    if eyes:
+        charts = (bar("Microsleep", "eyes", "Lấy mẫu mỗi 8 khung hình")
+                  + bar("Stride5", "eyes", "Lấy mẫu mỗi 5 khung hình")
+                  + bar("Dense", "eyes", "Lấy mẫu mỗi 3 khung hình"))
     table = ""
     for group, label in [("Normal", "Lái bình thường"), ("Talking", "Nói chuyện"),
                          ("Yawning", "Ngáp"), ("Microsleep", "Microsleep")]:
@@ -29,7 +34,7 @@ def render(rows):
             total, old, new = score(group, field)
             table += f"<td>{old}/{total} → <b>{new}/{total}</b></td>"
         table += "</tr>"
-    return """<!doctype html><html lang="vi"><meta charset="utf-8">
+    html = """<!doctype html><html lang="vi"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Giám sát tài xế · So sánh nhận diện</title>
 <style>
@@ -56,9 +61,22 @@ td,th{border-bottom:1px solid #e1e5ee;padding:10px 4px}p{color:#475574}
 <p>Kết quả dựa trên số đo MediaPipe của Windows. Phép thử Kotlin dùng lại cùng số đo, chưa đánh giá camera hoặc ML Kit trên điện thoại thực.</p></html>"""
 
 
+    if eyes:
+        html = html.replace("Ngáp và nhắm mắt kéo dài", "Nhắm mắt kéo dài")
+        html = html.replace("Windows 1.1.6 → 1.1.7 · Android Beta 6 → Beta 7",
+                            "Windows 1.1.7 → 1.1.8 · Android Beta 7 → Beta 8")
+        html = html.replace("Biểu đồ thứ ba sử dụng lại 19 clip Microsleep, lấy một mẫu mỗi 3 khung hình thay vì mỗi 8 khung hình. Không cộng thêm vào 79 clip.",
+                            "Cả ba biểu đồ dùng cùng 19 clip Microsleep. Bảng bên dưới dùng bước 8 cho Microsleep và bước 4 cho các nhóm còn lại.")
+    return html
+
+
 if __name__ == "__main__":
-    with Path("docs/results/attention-117.csv").open() as f:
-        report = render(list(csv.DictReader(f)))
-    directory = Path("dist/v117")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--eyes", action="store_true")
+    args = parser.parse_args()
+    path = "eyes-118.csv" if args.eyes else "attention-117.csv"
+    with (Path("docs/results") / path).open() as f:
+        report = render(list(csv.DictReader(f)), args.eyes)
+    directory = Path("dist/v118" if args.eyes else "dist/v117")
     directory.mkdir(exist_ok=True, parents=True)
     (directory / "SoSanh.html").write_text(report, encoding="utf-8")

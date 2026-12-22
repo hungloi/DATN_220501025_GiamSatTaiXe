@@ -29,7 +29,8 @@ class EventProcessor:
 
     def update(self, signals, time, *, mouth_open=False):
         for kind, state in list(self.states.items()):
-            expired = time - state.last_seen >= self.release_seconds
+            # Decimal frame timestamps can subtract to just below 1.2 s.
+            expired = round(time - state.last_seen, 9) >= self.release_seconds
             if expired:
                 del self.states[kind]
                 continue
@@ -39,6 +40,8 @@ class EventProcessor:
             grace = 0
             if kind in ("PhoneUse", "Smoking"):
                 grace = .25
+            elif kind == "HeadTurn":
+                grace = .30
             elif kind == "Drinking" and "Yawning" not in signals:
                 grace = .32
             elif kind == "Yawning" and mouth_open:
@@ -61,7 +64,7 @@ class EventProcessor:
             if score is not None:
                 state.peak = score if state.peak is None else max(state.peak, score)
 
-            duration = time - state.started - state.skipped
+            duration = round(time - state.started - state.skipped, 9)
             if not state.confirmed and state.skipped > self.durations[kind] * .6:
                 self.states[kind] = Candidate(time, time, score)
                 continue

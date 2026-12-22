@@ -20,6 +20,12 @@ def sample(case, t):
         mar = .33 if t % 1 > .75 else .39
     elif case == "eyes" and 2 <= t < 5:
         ear = .228
+    elif case == "jitter" and 2 <= t < 4.4:
+        ear = .249 if 3 <= t < 3.18 else .15
+    elif case == "reopen" and 2 <= t < 5:
+        ear = .32 if 3 <= t < 3.25 else .14
+    elif case == "borderline" and 2 <= t < 5:
+        ear = .15 if t < 2.6 else .249
     elif case == "lost":
         if 3 <= t < 3.5:
             return None
@@ -28,19 +34,19 @@ def sample(case, t):
 
 
 if __name__ == "__main__":
-    with Path("build/timing117.csv").open("w", newline="") as f, Path("build/expected117.csv").open("w", newline="") as out:
+    with Path("build/timing118.csv").open("w", newline="") as f, Path("build/expected118.csv").open("w", newline="") as out:
         w, expected = csv.writer(f), csv.writer(out)
         expected.writerow(["sample", "eyes_after", "yawn_after"])
         cfg = default_settings()
         for hz in (7, 8, 10, 15, 24, 30):
-            for case in ("blink", "speech", "partial", "yawn", "eyes", "lost"):
+            for case in ("blink", "speech", "partial", "yawn", "eyes", "lost", "jitter", "reopen", "borderline"):
                 name = f"{case}_{hz}"
                 samples = [(i/hz, sample(case, i/hz), False) for i in range(7*hz)]
                 result = list(counts(samples, AttentionTracker, cfg))
-                target = [int(case == "eyes"), int(case == "yawn")]
+                target = [int(case in ("eyes", "jitter")), int(case == "yawn")]
                 if result != target:
                     raise AssertionError((name, result, target))
                 expected.writerow([name, *target])
                 for t, face, dark in samples:
                     w.writerow([name, t, face.ear if face else "NaN", face.mar if face else "NaN", 0])
-        print("36 timing cases passed")
+        print("54 timing cases passed")
