@@ -120,7 +120,7 @@ Nếu máy không có GPU NVIDIA hoặc kiểm tra CUDA trả về `False`, đ�
 
 **Giám sát** tự mở webcam khi khởi động. Dùng nút **Mở video hoặc ảnh** để chọn tệp và **Về camera** để quay lại. Ảnh tĩnh chỉ hiển thị kết quả nhận diện. Webcam và video có thể tạo sự kiện khi đạt ngưỡng xác nhận. Nhấn biểu tượng toàn màn hình để phóng to, nhấn Esc để thoát.
 
-**Thống kê** hiển thị số liệu và biểu đồ theo khoảng ngày, hành vi và nguồn đang chọn. Báo cáo Excel dùng cùng bộ lọc và gồm ba trang tính Báo cáo, Biểu đồ và Chi tiết sự kiện. Nếu xuất ZIP kèm minh chứng, giải nén cả gói trước khi mở liên kết trong Excel.
+**Thống kê** hiển thị số liệu và biểu đồ theo khoảng ngày, hành vi và nguồn đang chọn. Báo cáo Excel dùng cùng bộ lọc và gồm hai trang tính **Báo cáo chi tiết** và **Biểu đồ**. Trang đầu có bộ lọc, số dòng đang hiển thị và ảnh thu nhỏ. Mã sự kiện nằm ở cột K ẩn. Biểu đồ tổng hợp toàn bộ dữ liệu đã xuất theo hành vi và theo ngày (theo giờ nếu chỉ có một ngày). Nếu xuất ZIP kèm minh chứng, giải nén cả gói trước khi bấm ảnh thu nhỏ để mở ảnh gốc hoặc chọn Mở clip trong Excel.
 
 **Tra cứu** cho phép lọc thêm theo trạng thái Telegram. Nhấn **Tìm kiếm** để áp dụng hoặc **Đặt lại** để xem toàn bộ lịch sử. Mỗi trang hiển thị tối đa 5 sự kiện. Nhấn vào một sự kiện trên bất kỳ màn hình nào để mở ảnh, xem clip hoặc mở thư mục minh chứng. Nhấn biểu tượng phát trong cột Clip để xem video ngay.
 

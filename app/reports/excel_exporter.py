@@ -14,10 +14,11 @@ from app.config import LABELS
 LOGGER = logging.getLogger(__name__)
 WORKBOOK_NAME = "Bao_cao_su_kien_tai_xe.xlsx"
 CHART_SHEET = "Biểu đồ"
-DARK = "#183F3B"
-INK = "#24433F"
-MINT = "#DDEFE8"
-BORDER = "#D6E4DF"
+DETAIL_SHEET = "Báo cáo chi tiết"
+DARK = "#203957"
+INK = "#213750"
+BLUE = "#3668AB"
+TEAL = "#087F79"
 
 
 def event_label(row):
@@ -28,206 +29,180 @@ def make_thumbnail(path):
     try:
         with Image.open(path) as original:
             image = ImageOps.exif_transpose(original).convert("RGB")
-            image.thumbnail((144, 84), Image.Resampling.LANCZOS)
+            image.thumbnail((96, 54), Image.Resampling.LANCZOS)
             output = BytesIO()
             image.save(output, format="JPEG", quality=82, dpi=(96, 96))
             output.seek(0)
-            return output, image.height
+            return output, image.width, image.height
     except (OSError, ValueError) as error:
         LOGGER.warning("Không tạo được ảnh thu nhỏ %s: %s", path.name, error)
         return None
 
 
 def make_styles(book):
+    def style(**options):
+        return book.add_format({"font_color": INK, "valign": "vcenter", **options})
+
     styles = {
-        "title": book.add_format({
-            "bg_color": DARK, "font_color": "#FFFFFF", "font_size": 21,
-            "bold": True, "valign": "vcenter", "indent": 1,
-        }),
-        "caption": book.add_format({
-            "bg_color": MINT, "font_color": INK, "valign": "vcenter", "indent": 1,
-        }),
-        "header": book.add_format({
-            "bg_color": DARK, "font_color": "#FFFFFF", "bold": True,
-            "valign": "vcenter", "text_wrap": True,
-        }),
+        "title": style(font_size=16, bold=True, font_color=DARK),
+        "note": style(font_color="#506782", text_wrap=True),
+        "header": style(bg_color=DARK, font_color="#FFFFFF", bold=True, indent=1),
+        "total": style(bold=True, font_color=TEAL, align="right"),
     }
-    for stripe, fill in enumerate(("#FFFFFF", "#F1F7F4")):
-        base = {
-            "bg_color": fill, "font_color": INK, "valign": "vcenter",
-            "border": 1, "border_color": BORDER,
-        }
-        variants = {
-            "text": {},
-            "date": {"num_format": "dd/mm/yyyy hh:mm:ss"},
-            "number": {"num_format": "0.0"},
-            "percent": {"num_format": "0%"},
-            "link": {"font_color": "#17695C", "underline": True},
-        }
-        for name, options in variants.items():
-            styles[stripe, name] = book.add_format({**base, **options})
+    for stripe, fill in enumerate(("#FFFFFF", "#F1F5FA")):
+        for name, options in {
+            "text": {"indent": 1},
+            "center": {"align": "center"},
+            "date": {"num_format": "dd/mm/yyyy hh:mm:ss", "align": "center"},
+            "number": {"num_format": "0.0", "align": "center"},
+            "percent": {"num_format": "0.0%", "align": "center"},
+            "link": {"font_color": BLUE, "underline": True, "align": "center"},
+        }.items():
+            styles[stripe, name] = style(bg_color=fill, **options)
     return styles
 
 
-def page_header(sheet, title, note, last_column, styles):
+def page_header(sheet, title, note, styles):
     sheet.hide_gridlines(2)
-    sheet.set_row(0, 38)
-    sheet.set_row(1, 25)
-    sheet.merge_range(0, 0, 0, last_column, title, styles["title"])
-    sheet.merge_range(1, 0, 1, last_column, note, styles["caption"])
-
-
-def write_summary(book, sheet, rows, note, styles):
-    sheet.set_column("A:L", 14)
-    page_header(sheet, "BÁO CÁO GIÁM SÁT TÀI XẾ", note, 11, styles)
-    metrics = (
-        ("TỔNG SỰ KIỆN", len(rows), "#DDEFE8"),
-        ("TỪ CAMERA", sum(row["source"] == "Camera" for row in rows), "#E0EEF7"),
-        ("CÓ ẢNH MINH CHỨNG", sum(bool(row["photo"]) for row in rows), "#F2EDE0"),
-        ("ĐÃ GỬI TELEGRAM", sum(row["telegram"] == "Đã gửi" for row in rows), "#E8EAF5"),
-    )
-    sheet.set_row(4, 24)
-    sheet.set_row(5, 36)
-    for index, (label, number, fill) in enumerate(metrics):
-        col = index * 3
-        base = {"bg_color": fill, "font_color": INK, "bold": True,
-                "align": "center", "valign": "vcenter"}
-        sheet.merge_range(4, col, 4, col + 2, label, book.add_format(base))
-        sheet.merge_range(
-            5, col, 5, col + 2, number, book.add_format({**base, "font_size": 23}),
-        )
-
-    sheet.merge_range("A9:D9", "Hành vi / dấu hiệu", styles["header"])
-    sheet.merge_range("E9:F9", "Số sự kiện", styles["header"])
-    sheet.merge_range("G9:H9", "Tỷ trọng", styles["header"])
-    counts = Counter(event_label(row) for row in rows)
-    for index, (label, count) in enumerate(counts.most_common(), 9):
-        stripe = index % 2
-        sheet.set_row(index, 24)
-        sheet.merge_range(index, 0, index, 3, label, styles[stripe, "text"])
-        sheet.merge_range(index, 4, index, 5, count, styles[stripe, "text"])
-        sheet.merge_range(index, 6, index, 7, count / len(rows), styles[stripe, "percent"])
-    if not rows:
-        sheet.merge_range("A10:H10", "Không có sự kiện trong bộ lọc.", styles["caption"])
-
-    sheet.write_url("J9", "internal:'Biểu đồ'!A1", styles[0, "link"], "Xem biểu đồ")
-    sheet.write_url(
-        "J10", "internal:'Chi tiết sự kiện'!A1", styles[0, "link"], "Xem chi tiết",
-    )
+    sheet.set_landscape()
+    sheet.set_paper(9)
+    sheet.fit_to_pages(1, 0)
+    sheet.set_margins(0.3, 0.3, 0.5, 0.5)
+    sheet.set_footer("&L Giám sát tài xế&R&P / &N")
+    sheet.set_row(0, 29)
+    sheet.set_row(1, 23)
+    sheet.merge_range("A1:F1", title, styles["title"])
+    sheet.merge_range("A2:I2", note, styles["note"])
 
 
 def write_charts(book, sheet, rows, note, styles):
-    sheet.set_column("A:N", 14)
-    sheet.set_column("H:H", 32)
-    page_header(sheet, "BIỂU ĐỒ SỰ KIỆN", note, 13, styles)
-    daily = Counter(row["occurred_at"][:10] for row in rows)
-    behaviors = Counter(event_label(row) for row in rows)
-
-    for column, anchor, kind, title, heading, data in (
-        (0, "A4", "line", "Sự kiện theo ngày", "Ngày", sorted(daily.items())),
-        (7, "H4", "bar", "Sự kiện theo hành vi", "Hành vi", behaviors.most_common()),
-    ):
-        first = 21
-        sheet.write_row(first - 1, column, [heading, "Số sự kiện"], styles["header"])
-        for offset, values in enumerate(data):
-            sheet.write_row(first + offset, column, values, styles[offset % 2, "text"])
-        if not data:
-            continue
-
-        last = first + len(data) - 1
-        chart = book.add_chart({"type": kind})
-        series = {
-            "categories": [CHART_SHEET, first, column, last, column],
-            "values": [CHART_SHEET, first, column + 1, last, column + 1],
-        }
-        if kind == "line":
-            series["line"] = {"color": "#358875", "width": 2.5}
-            series["marker"] = {"type": "circle", "size": 5}
-        else:
-            series["fill"] = {"color": "#358875"}
-            series["border"] = {"none": True}
-
-        chart.add_series(series)
-        chart.set_title({"name": title})
-        chart.set_legend({"none": True})
-        chart.set_chartarea({"border": {"color": BORDER}})
-        chart.set_size({"width": 510, "height": 310})
-        sheet.insert_chart(anchor, chart)
-
+    sheet.set_tab_color(TEAL)
+    sheet.set_column("A:J", 14)
+    sheet.set_column("A:A", 32)
+    page_header(sheet, "Thống kê sự kiện", note, styles)
+    sheet.merge_range("G1:I1", f"{len(rows)} sự kiện", styles["total"])
     if not rows:
-        sheet.merge_range("A4:N5", "Chưa có dữ liệu để vẽ biểu đồ.", styles["caption"])
+        sheet.write("A4", "Không có sự kiện để thống kê.", styles["note"])
+        return
+
+    daily = Counter(row["occurred_at"][:10] for row in rows)
+    if len(daily) == 1:
+        times = Counter(row["occurred_at"][11:13] + ":00" for row in rows)
+        heading = "Giờ"
+    else:
+        times = daily
+        heading = "Ngày"
+    behaviors = Counter(event_label(row) for row in rows)
+    first = 20
+    sheet.set_row(first - 1, 23)
+    for col, anchor, kind, title, key, data, color in (
+        (0, "A4", "bar", "Sự kiện theo hành vi", "Hành vi", behaviors.most_common(), BLUE),
+        (4, "E4", "column", "Sự kiện theo " + heading.lower(), heading, sorted(times.items()), TEAL),
+    ):
+        sheet.write_row(first - 1, col, [key, "Số lượng", "Tỷ lệ"], styles["header"])
+        last = first + len(data) - 1
+        for i, (label, count) in enumerate(data, first):
+            if key == "Ngày":
+                label = datetime.fromisoformat(label).strftime("%d/%m/%Y")
+            sheet.set_row(i, 19)
+            sheet.write(i, col, label, styles[i % 2, "text" if col == 0 else "center"])
+            sheet.write(i, col + 1, count, styles[i % 2, "center"])
+            column = "B" if col == 0 else "F"
+            formula = f"={column}{i+1}/SUM(${column}${first+1}:${column}${last+1})"
+            sheet.write_formula(i, col + 2, formula, styles[i % 2, "percent"], count / len(rows))
+
+        chart = book.add_chart({"type": kind})
+        chart.add_series({
+            "categories": [CHART_SHEET, first, col, last, col],
+            "values": [CHART_SHEET, first, col + 1, last, col + 1],
+            "fill": {"color": color}, "border": {"none": True},
+            "data_labels": {"value": len(data) <= 12, "position": "outside_end"},
+        })
+        chart.set_title({"name": title, "name_font": {"size": 13, "color": DARK}})
+        chart.set_legend({"none": True})
+        chart.set_chartarea({"border": {"none": True}})
+        category = {"num_font": {"size": 9}, "line": {"none": True}}
+        value = {"min": 0, "major_gridlines": {"visible": True, "line": {"color": "#E0E7EF"}}}
+        if max(count for _, count in data) < 6:
+            value["major_unit"] = 1
+        if kind == "bar":
+            chart.set_y_axis({**category, "reverse": True})
+            chart.set_x_axis(value)
+        else:
+            chart.set_x_axis({**category, "interval_unit": max(1, (len(data) + 5) // 6)})
+            chart.set_y_axis(value)
+        chart.set_size({"width": 425 if col == 0 else 515, "height": 295})
+        sheet.insert_chart(anchor, chart)
 
 
 def write_details(sheet, rows, note, styles, media, include_media):
-    page_header(sheet, "CHI TIẾT SỰ KIỆN", note, 10, styles)
-    headers = [
-        "Mã sự kiện", "Thời điểm", "Hành vi / dấu hiệu", "Nguồn",
-        "Mốc video (s)", "Duy trì (s)", "Độ tin cậy", "Telegram",
-        "Ảnh minh chứng", "Ảnh gốc", "Clip",
-    ]
-    for col, width in enumerate((35, 23, 31, 13, 15, 13, 14, 19, 24, 16, 16)):
+    sheet.set_tab_color(BLUE)
+    page_header(sheet, "Báo cáo giám sát tài xế", note, styles)
+    sheet.merge_range("G1:I1", "", styles["total"])
+    if rows:
+        sheet.write_formula("G1", f'=SUBTOTAL(103,B4:B{len(rows)+3})&" / {len(rows)} sự kiện"',
+                            styles["total"], f"{len(rows)} / {len(rows)} sự kiện")
+    else:
+        sheet.write("G1", "0 sự kiện", styles["total"])
+    headers = ["STT", "Thời điểm", "Hành vi", "Nguồn", "Duy trì (s)", "Tin cậy",
+               "Telegram", "Ảnh", "Clip", "Mốc video (s)", "Mã sự kiện"]
+    for col, width in enumerate((8, 23, 32, 13, 15, 13, 21, 16, 13, 18, 39)):
         sheet.set_column(col, col, width)
-    sheet.set_row(4, 30)
-    sheet.write_row(4, 0, headers, styles["header"])
-    sheet.freeze_panes(5, 2)
-    sheet.autofilter(4, 0, max(5, 4 + len(rows)), 10)
-
-    for index, row in enumerate(rows, 5):
-        stripe = index % 2
-        text = styles[stripe, "text"]
-        raw_time = row["occurred_at"]
+    if not any(row["position"] is not None for row in rows):
+        sheet.set_column("J:J", 18, None, {"hidden": True})
+    sheet.set_column("K:K", 39, None, {"hidden": True})
+    sheet.set_row(2, 25)
+    sheet.write_row(2, 0, headers, styles["header"])
+    sheet.freeze_panes(3, 2)
+    sheet.repeat_rows(0, 2)
+    sheet.autofilter(2, 0, max(3, 2 + len(rows)), 10)
+    if not rows:
+        sheet.merge_range("A4:I4", "Không có sự kiện trong bộ lọc.", styles["note"])
+    for index, row in enumerate(rows, 3):
+        stripe = (index - 3) % 2
+        center = styles[stripe, "center"]
         try:
-            event_time = datetime.fromisoformat(raw_time).replace(tzinfo=None)
+            event_time = datetime.fromisoformat(row["occurred_at"]).replace(tzinfo=None)
         except ValueError:
-            event_time = raw_time
-
-        values = (
-            row["id"], event_time, event_label(row), row["source"],
-            row["position"], row["duration"], row["confidence"], row["telegram"],
-        )
-        for col, value in enumerate(values):
-            key = {4: "number", 5: "number", 6: "percent"}.get(col, "text")
-            if col == 1 and isinstance(value, datetime):
-                sheet.write_datetime(index, col, value, styles[stripe, "date"])
-            else:
-                sheet.write(index, col, value, styles[stripe, key])
+            event_time = row["occurred_at"]
+        sheet.write(index, 0, index - 2, center)
+        sheet.write(index, 1, event_time, styles[stripe, "date"])
+        sheet.write(index, 2, event_label(row), styles[stripe, "text"])
+        sheet.write(index, 3, row["source"], center)
+        sheet.write(index, 4, row["duration"], styles[stripe, "number"])
+        sheet.write(index, 5, row["confidence"], styles[stripe, "percent"])
+        sheet.write(index, 6, row["telegram"], center)
+        sheet.write(index, 9, row["position"], styles[stripe, "number"])
+        sheet.write(index, 10, row["id"], styles[stripe, "text"])
 
         photo = row["photo"]
         thumbnail = make_thumbnail(media[photo]) if photo in media else None
-        sheet.set_row(index, 70 if thumbnail else 23)
+        sheet.set_row(index, 45 if thumbnail else 22)
         if thumbnail:
-            image, height = thumbnail
-            sheet.write_blank(index, 8, None, text)
-            sheet.insert_image(index, 8, "snapshot.jpg", {
-                "image_data": image,
-                "x_offset": 6,
-                "y_offset": max(3, (93 - height) // 2),
-                "object_position": 1,
+            image, width, height = thumbnail
+            sheet.write_blank(index, 7, None, center)
+            sheet.insert_image(index, 7, "snapshot.jpg", {
+                "image_data": image, "x_offset": (117 - width) // 2,
+                "y_offset": (60 - height) // 2, "object_position": 1,
                 "description": event_label(row),
+                **({"url": "external:" + photo, "tip": "Mở ảnh gốc"} if include_media else {}),
             })
-        else:
-            sheet.write(index, 8, "—", text)
-
-        for col, field, label in ((9, "photo", "Mở ảnh"), (10, "clip", "Mở clip")):
+        for col, field, label in ((7, "photo", "Mở ảnh"), (8, "clip", "Mở clip")):
             relative = row[field]
+            if col == 7 and thumbnail:
+                continue
             if include_media and relative in media:
-                sheet.write_url(
-                    index, col, "external:" + relative, styles[stripe, "link"], label,
-                )
+                sheet.write_url(index, col, "external:" + relative, styles[stripe, "link"], label)
             else:
-                sheet.write(index, col, "Có tệp" if relative in media else "—", text)
+                sheet.write(index, col, "Có tệp" if relative in media else "—", center)
 
 
 def write_workbook(path, rows, note, media, include_media):
     options = {"strings_to_formulas": False, "strings_to_urls": False}
     with xlsxwriter.Workbook(str(path), options) as book:
-        summary = book.add_worksheet("Báo cáo")
-        charts = book.add_worksheet(CHART_SHEET)
-        details = book.add_worksheet("Chi tiết sự kiện")
         styles = make_styles(book)
-        write_summary(book, summary, rows, note, styles)
-        write_charts(book, charts, rows, note, styles)
-        write_details(details, rows, note, styles, media, include_media)
+        write_details(book.add_worksheet(DETAIL_SHEET), rows, note, styles, media, include_media)
+        write_charts(book, book.add_worksheet(CHART_SHEET), rows, note, styles)
 
 
 def export_report(path, rows, store, note, include_media=False):
